@@ -1,0 +1,2726 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>奔云动画控制台</title>
+<!--
+  设计依据：知识库《现代 UI 组件库与 AI 做网站资料（总览）》
+  - 避开“灰底 + 蓝按钮 + 8px 圆角 + 糊阴影”的默认观感
+  - 只保留一种强调色（深青绿），语义色仅用于状态
+  - 圆角 4px；阴影只用于抽屉和预览弹窗
+  - 动效克制，只做状态与层级反馈
+-->
+<style>
+  :root {
+    --bg: #fbfaf8;
+    --panel: #ffffff;
+    --panel-soft: #f5f3ef;
+    --ink: #1b1a18;
+    --ink-2: #575450;
+    --ink-3: #8a8681;
+    --line: #e7e3dc;
+    --line-strong: #d6d1c7;
+    --accent: #10695a;
+    --accent-soft: #e8f1ee;
+    --ok: #2f6b3a;
+    --ok-soft: #eaf3ec;
+    --err: #a1362b;
+    --err-soft: #fbeeec;
+    --warn: #8a6410;
+    --warn-soft: #fbf3e2;
+    --radius: 4px;
+    --mono: "Cascadia Mono", Consolas, "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  /* 作者样式里的 display 会盖掉 hidden 的默认 display:none，这里统一兜底 */
+  [hidden] { display: none !important; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font: 13px/1.55 "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  button, input, select {
+    font: inherit;
+    color: inherit;
+    background: var(--panel);
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius);
+    padding: 5px 10px;
+  }
+  button { cursor: pointer; }
+  button:hover:not(:disabled) { border-color: var(--ink-3); }
+  button:disabled { opacity: .5; cursor: default; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.primary:hover:not(:disabled) { background: #0d5749; border-color: #0d5749; }
+  button.quiet { background: transparent; border-color: transparent; color: var(--ink-2); padding: 4px 8px; }
+  button.quiet:hover:not(:disabled) { background: var(--panel-soft); border-color: transparent; }
+  input:focus, select:focus, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  a { color: var(--accent); }
+  .mono { font-family: var(--mono); font-size: 12px; }
+  .muted { color: var(--ink-3); }
+
+  /* ---------- 顶栏 ---------- */
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 0 20px;
+    height: 52px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--line);
+  }
+  .brand { display: flex; align-items: center; gap: 9px; font-weight: 600; font-size: 14px; }
+  .brand-mark {
+    width: 22px; height: 22px;
+    display: grid; place-items: center;
+    background: var(--accent);
+    color: #fff;
+    border-radius: var(--radius);
+    font-size: 12px;
+    font-weight: 700;
+  }
+  .topbar-right { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+  .view-switch { display: inline-flex; border: 1px solid var(--line-strong); border-radius: var(--radius); overflow: hidden; margin-left: 8px; }
+  .view-switch button {
+    border: 0; border-radius: 0; background: var(--panel); color: var(--ink-2); padding: 4px 12px; font-size: 12px;
+  }
+  .view-switch button + button { border-left: 1px solid var(--line); }
+  .view-switch button[aria-selected="true"] { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+  .view-switch button:hover:not([aria-selected="true"]) { background: var(--panel-soft); }
+  .conn-state { font-size: 12px; color: var(--ink-3); min-width: 76px; }
+  .conn-state.on { color: var(--ok); }
+  .conn-state.bad { color: var(--err); }
+
+  /* ---------- 工具条 ---------- */
+  .toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 12px 20px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--line);
+  }
+  .seg { display: inline-flex; border: 1px solid var(--line-strong); border-radius: var(--radius); overflow: hidden; }
+  .seg button {
+    border: 0;
+    border-radius: 0;
+    background: var(--panel);
+    color: var(--ink-2);
+    padding: 5px 12px;
+  }
+  .seg button + button { border-left: 1px solid var(--line); }
+  .seg button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+  .seg button:hover:not([aria-pressed="true"]) { background: var(--panel-soft); }
+  .spacer { flex: 1 1 auto; }
+  .field { display: flex; align-items: center; gap: 6px; color: var(--ink-3); font-size: 12px; white-space: nowrap; }
+  .field input[type="search"] { min-width: 200px; }
+  .toolbar .auto { display: flex; align-items: center; gap: 6px; color: var(--ink-2); font-size: 12px; }
+
+  /* ---------- 指标 ---------- */
+  .stats {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 28px;
+    padding: 14px 20px 2px;
+  }
+  .stat { min-width: 92px; }
+  .stat dt { margin: 0; font-size: 12px; color: var(--ink-3); }
+  .stat dd { margin: 2px 0 0; font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .stat dd.ok { color: var(--ok); }
+  .stat dd.err { color: var(--err); }
+  .stat dd.warn { color: var(--warn); }
+
+  /* ---------- 网格列表 ---------- */
+  main { padding: 12px 20px 40px; }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+    gap: 12px;
+  }
+  .card {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    gap: 8px;
+    padding: 12px 14px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    cursor: pointer;
+  }
+  .card:hover, .card:focus-visible { border-color: var(--line-strong); background: #fdfcfb; }
+  .card-head { display: flex; align-items: center; gap: 8px; }
+  .card-time { margin-left: auto; font-family: var(--mono); font-size: 12px; color: var(--ink-3); white-space: nowrap; }
+  .card-title { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+  .card-model { font-family: var(--mono); font-size: 12.5px; color: var(--ink);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .card-spec { margin-left: auto; font-family: var(--mono); font-size: 12px; color: var(--ink-3); white-space: nowrap; }
+  .strip { display: grid; gap: 4px; }
+  .strip .thumb { width: 100%; height: auto; aspect-ratio: 1 / 1; }
+  .strip-more { display: grid; place-items: center; aspect-ratio: 1 / 1;
+    border: 1px dashed var(--line-strong); border-radius: 3px; background: var(--panel-soft);
+    color: var(--ink-3); font-family: var(--mono); font-size: 12px; }
+  .card-prompt { color: var(--ink-2); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  .card-foot { display: flex; align-items: center; gap: 8px; border-top: 1px solid var(--line); padding-top: 8px; }
+  .card-foot .mono, .card-foot button { flex: 0 0 auto; white-space: nowrap; }
+  .card-task { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    font-family: var(--mono); font-size: 12px; color: var(--ink-3); }
+  .panel-box { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); }
+
+  .dot { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; white-space: nowrap; }
+  .dot::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--ink-3); }
+  .dot.ok { color: var(--ok); } .dot.ok::before { background: var(--ok); }
+  .dot.err { color: var(--err); } .dot.err::before { background: var(--err); }
+  .dot.pending { color: var(--warn); } .dot.pending::before { background: var(--warn); }
+
+  .thumbs { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+  .more { font-family: var(--mono); font-size: 12px; color: var(--ink-3); }
+  .no-image { font-size: 12px; color: var(--ink-3); border: 1px dashed var(--line-strong); border-radius: 3px;
+    padding: 6px 10px; background: var(--panel-soft); }
+
+  /* ---------- 模型管理 ---------- */
+  .chips { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+  .chip {
+    font-family: var(--mono); font-size: 11.5px; border: 1px solid var(--line); background: var(--panel-soft);
+    border-radius: 3px; padding: 0 6px; color: var(--ink-2);
+  }
+  .chip.primary { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); font-weight: 600; }
+
+  /* ---------- 模型管理：工具栏 / 筛选 ---------- */
+  .d2-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+    padding: 10px 20px; background: var(--panel); border-bottom: 1px solid var(--line); }
+  .d2-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  .d2-chip { border: 1px solid var(--line-strong); background: var(--panel); border-radius: 999px;
+    padding: 3px 11px; font-size: 12px; color: var(--ink-2); cursor: pointer; }
+  .d2-chip:hover { border-color: var(--ink-3); }
+  .d2-chip.on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+  .d2-chip .c { font-style: normal; font-family: var(--mono); color: var(--ink-3); margin-left: 5px; }
+  .d2-chip.on .c { color: var(--accent); }
+  .d2-sep { width: 1px; height: 16px; background: var(--line); }
+  .d2-live { font-size: 12px; color: var(--ink-3); }
+  .d2-live .ok { color: var(--ok); }
+
+  /* ---------- 模型管理：分组画廊 ---------- */
+  #modelsView main { padding: 0 0 32px; }
+  .d2-group { padding: 14px 20px 0; }
+  .d2-group > header { display: flex; align-items: baseline; gap: 9px; padding: 0 2px 9px; }
+  .d2-group h3 { margin: 0; font-size: 13px; font-weight: 600; }
+  .d2-group .cnt { font-family: var(--mono); font-size: 12px; color: var(--ink-3); }
+  .d2-group .rule { flex: 1 1 auto; height: 1px; background: var(--line); }
+  .d2-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; padding-bottom: 6px; }
+  .d2-card { position: relative; background: var(--panel); border: 1px solid var(--line); border-radius: 6px;
+    padding: 14px 16px 12px; display: grid; gap: 11px; overflow: hidden;
+    transition: box-shadow .12s ease, border-color .12s ease, transform .12s ease; }
+  .d2-card:hover { border-color: var(--line-strong); box-shadow: 0 6px 18px rgba(27, 26, 24, .08); transform: translateY(-1px); }
+  .d2-card .rail { position: absolute; inset: 0 auto 0 0; width: 3px; background: var(--line-strong); }
+  .d2-card.on .rail { background: var(--ok); }
+  .d2-card.off { background: #fdfcfb; }
+  .d2-card.off .rail { background: var(--warn); }
+  .d2-head { display: flex; align-items: flex-start; gap: 8px; padding-left: 6px; }
+  .d2-title { min-width: 0; display: grid; gap: 2px; }
+  .d2-name { font-family: var(--mono); font-size: 14px; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
+  .d2-sub { font-size: 11.5px; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .d2-badge { flex: 0 0 auto; font-size: 11px; padding: 1px 8px; border-radius: 999px; white-space: nowrap;
+    border: 1px solid var(--line); background: var(--panel-soft); color: var(--ink-3); }
+  .d2-badge.ok { border-color: #cfe0d6; background: #eef4f0; color: var(--ok); }
+  .d2-badge.off { border-color: #e6ddc9; background: #f7f3ea; color: var(--warn); }
+  .d2-hero { padding: 2px 0 0 6px; display: grid; gap: 1px; }
+  .d2-hero .param { font-family: var(--mono); font-size: 20px; font-weight: 600; color: var(--accent);
+    line-height: 1.15; overflow-wrap: anywhere; }
+  .d2-hero .lbl { font-size: 11px; color: var(--ink-3); }
+  .d2-spec { margin: 0; display: grid; gap: 6px; padding-left: 6px; }
+  .d2-spec > div { display: grid; grid-template-columns: 64px 1fr; gap: 8px; font-size: 12px; align-items: start; }
+  .d2-spec dt { color: var(--ink-3); }
+  .d2-spec dd { margin: 0; min-width: 0; color: var(--ink-2); }
+  .d2-chan { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ink-2);
+    padding: 9px 0 0 6px; border-top: 1px dashed var(--line); }
+  .d2-chan .bead { width: 7px; height: 7px; border-radius: 50%; background: var(--ink-3); flex: 0 0 auto; }
+  .d2-chan.ok { color: var(--ok); } .d2-chan.ok .bead { background: var(--ok); }
+  .d2-chan.bad { color: var(--err); } .d2-chan.bad .bead { background: var(--err); }
+  .d2-note { font-size: 11.5px; color: var(--ink-3); padding-left: 6px;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .d2-actions { display: flex; gap: 6px; align-items: center; padding-left: 6px; }
+  .d2-actions .q { border: 1px solid transparent; background: transparent; color: var(--ink-3); font-size: 13px; padding: 1px 5px; }
+  .d2-actions .q:hover { color: var(--ink); border-color: var(--line); }
+  .d2-actions .sp { flex: 1 1 auto; }
+  .d2-actions .go { border: 1px solid var(--line-strong); background: var(--panel); padding: 3px 10px; font-size: 12px; }
+  .d2-actions .go:hover { border-color: var(--accent); color: var(--accent); }
+  .d2-actions .del { border-color: transparent; background: transparent; color: var(--ink-3); padding: 3px 8px; font-size: 12px; }
+  .d2-actions .del:hover { color: var(--err); }
+
+  /* ---------- 模型管理（手动维护） ---------- */
+  .chips button.chip { cursor: pointer; background: var(--panel-soft); }
+  .chips button.chip:hover { border-color: var(--ink-3); }
+  .chips button.chip.on { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); font-weight: 600; }
+  .field-row { display: grid; grid-template-columns: 104px 1fr; gap: 10px; align-items: start; font-size: 12.5px; }
+  .field-row > label { color: var(--ink-3); padding-top: 6px; }
+  .modal-foot {
+    display: flex; gap: 8px; justify-content: flex-end;
+    padding: 12px 18px; border-top: 1px solid var(--line); background: var(--panel-soft);
+  }
+  .thumb {
+    display: block;
+    width: 30px; height: 30px;
+    border: 1px solid var(--line-strong);
+    border-radius: 3px;
+    overflow: hidden;
+    background: var(--panel-soft);
+    cursor: zoom-in;
+    position: relative;
+  }
+  .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .thumb.dead::after {
+    content: "过期"; position: absolute; inset: 0;
+    display: grid; place-items: center; font-size: 10px; color: var(--ink-3); background: var(--panel-soft);
+  }
+
+  .empty { padding: 56px 20px; text-align: center; color: var(--ink-3); }
+  .empty strong { display: block; color: var(--ink-2); font-size: 14px; margin-bottom: 4px; }
+  .skeleton { padding: 24px 20px; display: grid; gap: 10px; }
+  .skeleton[hidden] { display: none; }
+  .skeleton span { display: block; height: 12px; border-radius: 3px; background: linear-gradient(90deg, #f1efea, #f7f5f1, #f1efea); }
+
+  /* ---------- 详情弹窗 ---------- */
+  .modal[hidden] { display: none; }
+  .modal {
+    position: fixed; inset: 0; z-index: 50;
+    display: flex; align-items: center; justify-content: center;
+    padding: 24px;
+  }
+  .modal-backdrop { position: absolute; inset: 0; background: rgba(27, 26, 24, .34); }
+  .modal-panel {
+    position: relative;
+    width: 760px; max-width: 100%; max-height: 86vh;
+    min-width: 0;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    box-shadow: 0 18px 48px rgba(27, 26, 24, .2);
+    display: flex; flex-direction: column;
+    overflow: hidden;
+    animation: modal-in .14s ease-out;
+  }
+  @keyframes modal-in { from { transform: translateY(8px); opacity: .7; } to { transform: none; opacity: 1; } }
+  .modal-head {
+    display: flex; align-items: center; gap: 10px;
+    padding: 13px 18px; border-bottom: 1px solid var(--line);
+  }
+  .modal-head h2 { margin: 0; font-size: 14px; font-weight: 600; }
+  .modal-body { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+  .meta-strip {
+    flex: 0 0 auto;
+    display: flex; flex-wrap: wrap; gap: 6px 20px;
+    margin: 0; padding: 11px 18px;
+    background: var(--panel-soft);
+    border-bottom: 1px solid var(--line);
+    font-size: 12px;
+  }
+  .meta-item { display: flex; gap: 6px; min-width: 0; }
+  .meta-item dt { color: var(--ink-3); white-space: nowrap; }
+  .meta-item dd { margin: 0; font-family: var(--mono); color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .meta-item.wide { flex: 1 1 100%; }
+  .meta-item.wide dd { flex: 1 1 auto; }
+  .tabs {
+    flex: 0 0 auto;
+    display: flex; align-items: center; gap: 4px;
+    padding: 6px 14px 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .tab-list { display: flex; align-items: center; gap: 2px; overflow-x: auto; }
+  .tab {
+    border: 0; background: transparent; color: var(--ink-2);
+    padding: 7px 11px; border-bottom: 2px solid transparent; white-space: nowrap;
+  }
+  .tab:hover:not([aria-selected="true"]) { background: var(--panel-soft); }
+  .tab[aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+  .tabs .quiet { flex: 0 0 auto; margin-bottom: 4px; }
+  .pane { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 14px 18px 18px; }
+  .pane .code, .pane pre.code { max-height: none; overflow: visible; }
+  .text-block { white-space: pre-wrap; overflow-wrap: break-word; line-height: 1.7; }
+  .file-list { display: grid; gap: 4px; font-family: var(--mono); font-size: 12px; }
+  .pane-empty { color: var(--ink-3); }
+  .grid-images .thumb { width: 72px; height: 72px; }
+  @media (max-width: 720px) {
+    .modal { padding: 10px; }
+    .modal-panel { max-height: 92vh; }
+    .topbar { height: auto; flex-wrap: wrap; gap: 8px; padding: 8px 12px; }
+    .topbar-right { width: 100%; margin-left: 0; }
+    .topbar-right input { flex: 1 1 auto; min-width: 0; }
+    .conn-state { min-width: 60px; }
+    .toolbar { padding: 10px 12px; }
+    .toolbar .field { width: 100%; }
+    .field input[type="search"] { min-width: 0; flex: 1 1 auto; width: 100%; }
+    .stats { padding: 12px 12px 2px; gap: 20px; }
+    main { padding: 10px 12px 32px; }
+    .d2-bar { padding: 10px 12px; }
+    .d2-group { padding: 12px 12px 0; }
+    .d2-grid { grid-template-columns: 1fr; }
+  }
+  .block { display: grid; gap: 8px; }
+  .block h3 { margin: 0; font-size: 12px; color: var(--ink-3); font-weight: 600; }
+  .kv { display: grid; grid-template-columns: 84px 1fr; gap: 4px 12px; font-size: 12px; }
+  .kv dt { color: var(--ink-3); }
+  .kv dd { margin: 0; word-break: break-all; }
+  pre.code {
+    margin: 0; padding: 10px 12px;
+    background: var(--panel-soft);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    font-family: var(--mono); font-size: 12px; line-height: 1.5;
+    max-height: 260px; overflow: auto; white-space: pre-wrap; overflow-wrap: break-word;
+  }
+  .prompt-full { white-space: pre-wrap; overflow-wrap: break-word; max-height: 220px; overflow: auto;
+    border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 12px; background: var(--panel-soft); }
+  .grid-images { display: flex; flex-wrap: wrap; gap: 6px; }
+  .grid-images .thumb { width: 64px; height: 64px; }
+  .row-actions { display: flex; gap: 6px; }
+
+  /* ---------- 图片预览 ---------- */
+  .viewer[hidden] { display: none; }
+  .viewer { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; }
+  .viewer-backdrop { position: absolute; inset: 0; background: rgba(20, 19, 17, .82); }
+  .viewer-body { position: relative; display: grid; gap: 10px; justify-items: center; max-width: 94vw; }
+  .viewer-body img {
+    max-width: 94vw; max-height: 78vh; object-fit: contain;
+    background: #fff; border-radius: var(--radius); box-shadow: 0 18px 48px rgba(0, 0, 0, .4);
+  }
+  .viewer-bar {
+    display: flex; align-items: center; gap: 10px;
+    background: rgba(255, 255, 255, .96); border-radius: var(--radius); padding: 6px 12px; font-size: 12px;
+  }
+  .viewer-bar .tip { color: var(--err); }
+
+  /* ---------- 提示 ---------- */
+  #toast {
+    position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%) translateY(10px);
+    background: var(--ink); color: #fff; padding: 9px 15px; border-radius: var(--radius);
+    opacity: 0; pointer-events: none; transition: opacity .18s ease, transform .18s ease; max-width: 80vw;
+    z-index: 80;
+  }
+  #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  /* ---------- 登录 ---------- */
+  .login[hidden] { display: none; }
+  .login {
+    position: fixed; inset: 0; z-index: 90;
+    display: grid; place-items: center;
+    padding: 24px;
+    background: var(--bg);
+  }
+  .login-card {
+    width: 336px; max-width: 100%;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    box-shadow: 0 18px 48px rgba(27, 26, 24, .14);
+    padding: 26px 24px 20px;
+    display: grid; gap: 14px;
+  }
+  .login-brand { display: flex; align-items: center; gap: 9px; font-weight: 600; font-size: 15px; }
+  .login-field { display: grid; gap: 5px; }
+  .login-field label { font-size: 12px; color: var(--ink-3); }
+  .login-field input { width: 100%; padding: 7px 10px; }
+  .login-remember { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ink-3); cursor: pointer; user-select: none; }
+  .login-remember input[type="checkbox"] { flex: 0 0 auto; width: 13px; height: 13px; padding: 0; margin: 0; accent-color: var(--accent); }
+  .login-actions { display: flex; gap: 8px; align-items: center; }
+  .login-actions button.primary { flex: 1 1 auto; padding: 7px 10px; }
+  .login-err { min-height: 15px; font-size: 12px; color: var(--err); }
+  /* ---------- 顶栏账号 ---------- */
+  .who { font-size: 12px; color: var(--ink-3); }
+  .who b { color: var(--ink); font-weight: 600; }
+
+  /* ---------- 我的 Token ---------- */
+  .tok-list { display: grid; gap: 12px; }
+  .tok-row { display: grid; grid-template-columns: 112px minmax(0, 1fr) auto; gap: 10px; align-items: center; }
+  .tok-row > label { font-size: 12px; color: var(--ink-3); }
+  .tok-row .val {
+    font-family: var(--mono); font-size: 12px; overflow-wrap: anywhere;
+    border: 1px solid var(--line); background: var(--panel-soft);
+    border-radius: var(--radius); padding: 6px 9px;
+  }
+  .tok-row .val.empty { color: var(--ink-3); }
+
+  /* ---------- 用户管理 ---------- */
+  .u-wrap { overflow-x: auto; }
+  .utable { width: 100%; min-width: 660px; border-collapse: collapse; font-size: 12.5px; }
+  .utable th, .utable td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  .utable th { color: var(--ink-3); font-weight: 600; font-size: 12px; white-space: nowrap; }
+  .utable tbody tr:hover { background: #fdfcfb; }
+  .utable tbody tr:last-child td { border-bottom: 0; }
+  .utable .name { font-family: var(--mono); font-size: 12.5px; }
+  .utable .acts { display: flex; gap: 6px; white-space: nowrap; }
+  .tag {
+    display: inline-block; font-size: 11px; line-height: 1.7; padding: 0 8px; border-radius: 999px;
+    border: 1px solid var(--line); background: var(--panel-soft); color: var(--ink-2); white-space: nowrap;
+  }
+  .tag.admin { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+  .tag.off { border-color: #e6ddc9; background: #f7f3ea; color: var(--warn); }
+  .tokcell { display: flex; align-items: center; gap: 6px; }
+  .tokcell .t {
+    font-family: var(--mono); font-size: 12px; max-width: 210px;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .tokcell .t.off { color: var(--ink-3); }
+  .tokcell button { border: 0; background: transparent; color: var(--ink-3); padding: 2px 4px; font-size: 12px; white-space: nowrap; }
+  .tokcell button:hover { color: var(--accent); }
+
+  /* ---------- 用户管理：名册卡片 ---------- */
+  .users-wrap { display: block; }
+  .roster-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+    gap: 12px;
+  }
+  .rc {
+    display: grid; gap: 10px; align-content: start;
+    padding: 12px 14px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    cursor: pointer;
+  }
+  .rc:hover, .rc:focus-visible { border-color: var(--line-strong); background: #fdfcfb; }
+  .rc-head { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .rc-avatar {
+    flex: 0 0 auto; width: 28px; height: 28px; border-radius: 999px;
+    display: grid; place-items: center;
+    background: var(--accent-soft); color: var(--accent);
+    font-family: var(--mono); font-size: 13px; font-weight: 600;
+  }
+  .rc-title { min-width: 0; display: grid; gap: 1px; }
+  .rc-name {
+    font-family: var(--mono); font-size: 13.5px; line-height: 1.3;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .rc-sub { font-size: 11.5px; color: var(--ink-3); white-space: nowrap; }
+  .rc-sub .dot { font-size: 11.5px; }
+  .rc-keys { margin-left: auto; flex: 0 0 auto; font-size: 11.5px; color: var(--ink-3); white-space: nowrap; }
+  .rc-row { display: grid; grid-template-columns: 68px minmax(0, 1fr) auto; gap: 8px; align-items: center; }
+  .rc-row > .lbl { font-size: 11.5px; color: var(--ink-3); }
+  .rc-row > .val {
+    font-family: var(--mono); font-size: 12px; color: var(--ink-2);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .rc-row > .val.off { color: var(--ink-3); }
+  .rc-row button {
+    border: 0; background: transparent; color: var(--ink-3);
+    padding: 2px 4px; font-size: 12px; white-space: nowrap;
+  }
+  .rc-row button:hover { color: var(--accent); }
+  .rc-foot {
+    display: flex; align-items: center; gap: 8px;
+    border-top: 1px solid var(--line); padding-top: 8px;
+    font-size: 11.5px;
+  }
+  .rc-foot .go {
+    border: 1px solid var(--line-strong); background: var(--panel);
+    padding: 2px 10px; font-size: 12px; border-radius: var(--radius);
+  }
+  .rc-foot .go:hover { border-color: var(--accent); color: var(--accent); }
+  .rc-skel { cursor: default; }
+  .rc-skel span { display: block; height: 12px; border-radius: 3px; background: linear-gradient(90deg, #f1efea, #f7f5f1, #f1efea); }
+  .rc-skel span:first-child { width: 44%; height: 16px; }
+  .rc-skel span:nth-child(2) { width: 86%; }
+  .rc-skel span:nth-child(3) { width: 62%; }
+  .users-note { margin: 12px 2px 0; font-size: 11.5px; }
+
+  /* ---------- 账号详情抽屉 ---------- */
+  .drawer[hidden] { display: none; }
+  .drawer { position: fixed; inset: 0; z-index: 70; display: flex; justify-content: flex-end; }
+  .drawer-backdrop { position: absolute; inset: 0; background: rgba(27, 26, 24, .34); }
+  .drawer-panel {
+    position: relative;
+    width: 420px; max-width: 100%; height: 100%;
+    background: var(--panel);
+    border-left: 1px solid var(--line);
+    box-shadow: -12px 0 32px rgba(27, 26, 24, .14);
+    display: flex; flex-direction: column;
+    animation: drawer-in .16s ease-out;
+  }
+  @keyframes drawer-in { from { transform: translateX(16px); opacity: .8; } to { transform: none; opacity: 1; } }
+  .drawer-head {
+    display: flex; align-items: center; gap: 10px;
+    padding: 13px 18px; border-bottom: 1px solid var(--line);
+  }
+  .drawer-head h2 { margin: 0; font-size: 14px; font-weight: 600; }
+  .drawer-body { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 14px 18px 20px; display: grid; gap: 14px; align-content: start; }
+
+  /* ---------- 账号详情：大语言模型（这块可编辑） ---------- */
+  .drawer-sec { display: grid; gap: 10px; padding-top: 13px; border-top: 1px solid var(--line); }
+  .drawer-sec > h3 { margin: 0; font-size: 12.5px; font-weight: 600; color: var(--ink-2); }
+  .llm-form { display: grid; gap: 8px; }
+  .llm-field { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 8px; align-items: center; }
+  .llm-field > label { font-size: 11.5px; color: var(--ink-3); }
+  .llm-field input, .llm-field select { width: 100%; min-width: 0; font-size: 12.5px; padding: 6px 9px; }
+  .llm-field input[readonly] {
+    background: var(--panel-soft); border-color: var(--line);
+    color: var(--ink-2); font-family: var(--mono); font-size: 12px;
+  }
+  .llm-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .llm-actions .msg { font-size: 11.5px; color: var(--ink-3); }
+  .llm-actions .msg.ok { color: var(--ok); }
+  .llm-actions .msg.err { color: var(--err); }
+  .llm-hint { margin: 0; font-size: 11.5px; color: var(--ink-3); }
+
+  /* ---------- 用户管理：添加账号弹窗 ---------- */
+  .modal-panel.narrow { width: 520px; }
+  .adduser-bar { flex: 0 0 auto; display: flex; gap: 8px; padding: 12px 18px; border-bottom: 1px solid var(--line); }
+  .adduser-bar input { flex: 1 1 auto; min-width: 0; }
+  .adduser-list { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 4px 0; }
+  .adduser-row { display: flex; align-items: center; gap: 10px; padding: 8px 18px; font-size: 12.5px; }
+  .adduser-row + .adduser-row { border-top: 1px solid var(--line); }
+  .adduser-row .name { font-family: var(--mono); font-size: 12.5px; }
+  .adduser-row .sub { color: var(--ink-3); font-size: 11.5px; }
+  .adduser-row.added { color: var(--ink-3); }
+  .adduser-row button { padding: 3px 10px; font-size: 12px; white-space: nowrap; }
+  .adduser-empty { padding: 20px 18px; text-align: center; color: var(--ink-3); font-size: 12px; }
+  .adduser-hint { flex: 0 0 auto; padding: 10px 18px; border-top: 1px solid var(--line); font-size: 11.5px; }
+
+  @media (max-width: 720px) {
+    .login { padding: 14px; }
+    .login-card { width: 100%; padding: 22px 18px 18px; }
+    .tok-row { grid-template-columns: 1fr; gap: 6px; }
+    .roster-grid { grid-template-columns: 1fr; }
+    .drawer-panel { width: 100%; border-left: 0; }
+    .rc-row { grid-template-columns: 60px minmax(0, 1fr) auto; }
+  }
+</style>
+</head>
+<body>
+<div class="login" id="loginView" hidden>
+  <form class="login-card" id="loginForm" autocomplete="off">
+    <div class="login-brand"><span class="brand-mark">奔</span>奔云动画控制台</div>
+    <div class="login-field">
+      <label for="lgUser">账号</label>
+      <input id="lgUser" type="text" autocomplete="username" spellcheck="false">
+    </div>
+    <div class="login-field">
+      <label for="lgPass">密码</label>
+      <input id="lgPass" type="password" autocomplete="current-password">
+    </div>
+    <label class="login-remember" title="勾选后账号与密码保存在本机浏览器，下次打开自动登录；换台电脑或共用电脑时请不要勾选">
+      <input id="lgRemember" type="checkbox"> 记住账号
+    </label>
+    <div class="login-err" id="lgErr"></div>
+    <div class="login-actions">
+      <button type="submit" class="primary" id="lgSubmit">登录</button>
+    </div>
+  </form>
+</div>
+<header class="topbar">
+  <div class="brand"><span class="brand-mark">奔</span>奔云动画控制台</div>
+  <div class="view-switch" id="viewSwitch" role="tablist">
+    <button type="button" data-view="records" aria-selected="true">生成记录</button>
+    <button type="button" data-view="models" aria-selected="false">模型管理</button>
+    <button type="button" data-view="users" aria-selected="false" hidden>用户管理</button>
+  </div>
+  <div class="topbar-right">
+    <span id="who" class="who" hidden></span>
+    <button id="logout" class="quiet" hidden>退出</button>
+    <span id="connState" class="conn-state">未连接</span>
+  </div>
+</header>
+
+<section id="recordsView">
+<div class="toolbar">
+  <div class="seg" id="statusSeg" role="group" aria-label="状态筛选">
+    <button type="button" data-status="" aria-pressed="true">全部</button>
+    <button type="button" data-status="success" aria-pressed="false">成功</button>
+    <button type="button" data-status="failed" aria-pressed="false">失败</button>
+    <button type="button" data-status="pending" aria-pressed="false">生成中</button>
+  </div>
+  <select id="day" aria-label="日期"></select>
+  <label class="field">搜索<input id="q" type="search" placeholder="提示词 / 模型 / 任务ID" size="24"></label>
+  <button id="reload" title="刷新" aria-label="刷新" style="display:inline-flex;align-items:center;padding:5px 9px">
+    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+         stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M21 12a9 9 0 1 1-2.64-6.36"></path><path d="M21 3v6h-6"></path>
+    </svg>
+  </button>
+  <span class="spacer"></span>
+  <button id="exportJson" class="quiet">导出 JSON</button>
+  <button id="exportCsv" class="quiet">导出 CSV</button>
+  <label class="auto"><input id="auto" type="checkbox"> 自动刷新 30 秒</label>
+</div>
+
+<dl class="stats">
+  <div class="stat"><dt>记录</dt><dd id="statTotal">0</dd></div>
+  <div class="stat"><dt>成功</dt><dd id="statOk" class="ok">0</dd></div>
+  <div class="stat"><dt>失败</dt><dd id="statBad" class="err">0</dd></div>
+  <div class="stat"><dt>生成中</dt><dd id="statPending" class="warn">0</dd></div>
+  <div class="stat"><dt>参考图</dt><dd id="statRefs">0</dd></div>
+</dl>
+
+<main>
+  <div class="grid" id="cards"></div>
+  <div class="skeleton panel-box" id="loading" hidden>
+    <span style="width:70%"></span><span style="width:88%"></span><span style="width:60%"></span><span style="width:80%"></span>
+  </div>
+  <div class="empty panel-box" id="empty" hidden><strong>暂无记录</strong>换一天或清空搜索条件看看。</div>
+</main>
+</section>
+
+<section id="modelsView" hidden>
+  <div class="d2-bar">
+    <button id="modelAdd" class="primary">＋ 新增模型</button>
+    <input id="modelSearch" type="search" placeholder="搜索模型名 / 备注" style="min-width:180px">
+    <div class="d2-chips" id="modelKindFilter" role="tablist" aria-label="模型类型">
+      <button type="button" class="d2-chip on" data-kind="">全部<i class="c" id="statModels">0</i></button>
+      <button type="button" class="d2-chip" data-kind="video">视频<i class="c" id="statVideos">0</i></button>
+      <button type="button" class="d2-chip" data-kind="image">图片<i class="c" id="statImages">0</i></button>
+    </div>
+    <span class="d2-sep"></span>
+    <div class="d2-chips" id="modelStateFilter" role="tablist" aria-label="启用状态">
+      <button type="button" class="d2-chip on" data-state="">全部状态<i class="c" id="statStateAll">0</i></button>
+      <button type="button" class="d2-chip" data-state="1">已启用<i class="c" id="statModelsOk">0</i></button>
+      <button type="button" class="d2-chip" data-state="0">已停用<i class="c" id="statModelsBad">0</i></button>
+    </div>
+    <span class="spacer"></span>
+    <span class="d2-live"><span id="statModelsLive">只读</span></span>
+    <input id="adminToken" type="password" placeholder="管理口令" size="14" autocomplete="off">
+    <button id="adminUnlock" class="quiet">解锁编辑</button>
+    <button id="modelsReload" class="quiet">刷新</button>
+    <button id="modelsExport" class="quiet">导出 JSON</button>
+    <button id="modelsImport" class="quiet">导入 JSON</button>
+    <input type="file" id="modelsFile" accept=".json,application/json" hidden>
+  </div>
+  <main>
+    <div id="modelRows" class="d2-groups"></div>
+    <div class="empty panel-box" id="modelsEmpty" hidden><strong>暂无模型</strong>点左上角“＋ 新增模型”开始维护。</div>
+  </main>
+</section>
+
+<section id="usersView" hidden>
+  <div class="toolbar" id="usersToolbar">
+    <label class="field">搜索<input id="usersSearch" type="search" placeholder="账号 / 名称" size="18"></label>
+    <button id="usersAdd" class="primary">＋ 添加账号</button>
+    <button id="usersReload" class="quiet">刷新</button>
+    <span class="spacer"></span>
+    <span class="muted" id="usersState">未加载</span>
+  </div>
+  <main>
+    <div class="users-wrap" id="usersTableWrap">
+      <div class="roster-grid" id="usersBody"></div>
+    </div>
+    <div class="empty panel-box" id="usersEmpty" hidden></div>
+    <p class="users-note muted" id="usersNote">这里只显示已添加的账号；账号信息来自 apihk 站点，新增 / 停用 / 改密 / 发令牌都在站点后台操作。</p>
+    <div class="panel-box" id="selfTokens" hidden style="padding:16px 18px;max-width:760px">
+      <div class="tok-list" id="selfTokenList"></div>
+      <div class="muted" style="font-size:11.5px;margin-top:14px">
+        这里显示该账号在 apihk 站点上的 API 密钥；新增 / 停用密钥请在站点后台操作。
+      </div>
+    </div>
+  </main>
+</section>
+
+<div class="modal" id="modelModal" hidden>
+  <div class="modal-backdrop" data-model-close></div>
+  <section class="modal-panel" style="width:720px" role="dialog" aria-modal="true" aria-label="模型配置">
+    <div class="modal-head">
+      <h2 id="modelModalTitle">新增模型</h2>
+      <span class="spacer"></span>
+      <button type="button" class="quiet" id="modelModalClose" title="关闭">✕</button>
+    </div>
+    <div class="modal-body" style="padding:16px 18px;overflow:auto;display:grid;gap:14px">
+      <div class="field-row">
+        <label for="fModel">模型名 *</label>
+        <div>
+          <input id="fModel" class="mono" style="width:100%">
+          <div class="muted" style="font-size:11.5px">必须与站点模型 ID 一致（插件按这个值提交），例如 MiniMax-H3、doubao-sd-2.0</div>
+        </div>
+      </div>
+      <div class="field-row">
+        <label for="fDisplay">显示名</label>
+        <div><input id="fDisplay" style="width:100%" placeholder="可选，仅插件下拉展示用"></div>
+      </div>
+      <div class="field-row">
+        <label>状态</label>
+        <div class="chips" id="fEnabled">
+          <button type="button" class="chip on" data-enabled="1">启用</button>
+          <button type="button" class="chip" data-enabled="0">停用</button>
+        </div>
+      </div>
+      <div class="field-row">
+        <label for="fAdapter">适配器类型 *</label>
+        <div>
+          <select id="fAdapter" style="width:100%"></select>
+          <div class="muted" id="fAdapterHint" style="font-size:11.5px"></div>
+        </div>
+      </div>
+      <div class="field-row">
+        <label>模型类型 *</label>
+        <div>
+          <div class="chips" id="fKind">
+            <button type="button" class="chip on" data-kind="video">视频</button>
+            <button type="button" class="chip" data-kind="image">图片</button>
+          </div>
+          <div class="muted" style="font-size:11.5px">视频模型归视频插件，图片模型归图片插件；两边互不可见</div>
+        </div>
+      </div>
+      <div id="fVideoFields" style="display:grid;gap:14px">
+      <div class="field-row">
+        <label>可用分辨率 *</label>
+        <div>
+          <div class="chips" id="fResolutions"></div>
+          <button type="button" class="quiet" id="fAddResolution">＋ 自定义</button>
+        </div>
+      </div>
+      <div class="field-row">
+        <label for="fDefaultResolution">默认分辨率</label>
+        <div><select id="fDefaultResolution" style="width:220px"></select></div>
+      </div>
+      <div class="field-row">
+        <label>可用时长 *</label>
+        <div>
+          <div class="chips" id="fDurations"></div>
+          <button type="button" class="quiet" id="fAddDuration">＋ 自定义</button>
+          <span class="muted" style="font-size:11.5px">秒；留多个用户端就能选，只留一个则固定</span>
+        </div>
+      </div>
+      <div class="field-row">
+        <label for="fDefaultDuration">默认时长</label>
+        <div><select id="fDefaultDuration" style="width:220px"></select></div>
+      </div>
+      <div class="field-row">
+        <label>画幅 *</label>
+        <div>
+          <div class="chips" id="fRatios"></div>
+          <button type="button" class="quiet" id="fAddRatio">＋ 自定义</button>
+        </div>
+      </div>
+      </div>
+      <div id="fImageFields" style="display:none;gap:14px">
+        <div class="field-row">
+          <label>可用尺寸 *</label>
+          <div>
+            <div class="chips" id="fSizes"></div>
+            <button type="button" class="quiet" id="fAddSize">＋ 自定义</button>
+          </div>
+        </div>
+        <div class="field-row">
+          <label for="fDefaultSize">默认尺寸</label>
+          <div><select id="fDefaultSize" style="width:220px"></select></div>
+        </div>
+        <div class="field-row">
+          <label>质量档</label>
+          <div>
+            <div class="chips" id="fQualities"></div>
+            <button type="button" class="quiet" id="fAddQuality">＋ 自定义</button>
+          </div>
+        </div>
+        <div class="field-row">
+          <label for="fMaxImages">单次张数上限</label>
+          <div><input id="fMaxImages" type="number" min="1" max="16" value="4" style="width:110px">
+            <span class="muted" style="font-size:11.5px">张，插件里的“张数”下拉最大值</span></div>
+        </div>
+      </div>
+      <div class="field-row">
+        <label for="fRefLimit">参考图上限</label>
+        <div><input id="fRefLimit" type="number" min="0" max="20" value="9" style="width:110px">
+          <span class="muted" style="font-size:11.5px">张，0 表示不支持参考图</span></div>
+      </div>
+      <div class="field-row">
+        <label for="fNote">备注</label>
+        <div><textarea id="fNote" rows="2" style="width:100%" placeholder="给运营看的说明"></textarea></div>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button type="button" class="quiet" id="modelCancel">取消</button>
+      <button type="button" class="primary" id="modelSaveBtn">保存</button>
+    </div>
+  </section>
+</div>
+
+<div class="modal" id="addUserModal" hidden>
+  <div class="modal-backdrop" data-adduser-close></div>
+  <section class="modal-panel narrow" role="dialog" aria-modal="true" aria-label="添加账号">
+    <div class="modal-head">
+      <h2>添加账号</h2>
+      <span class="spacer"></span>
+      <button type="button" id="addUserClose" class="quiet" title="关闭">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="adduser-bar">
+        <input id="addUserSearch" type="search" placeholder="输入账号或名称搜索站点用户" autocomplete="off">
+        <button type="button" class="quiet" id="addUserSearchBtn">搜索</button>
+      </div>
+      <div class="adduser-list" id="addUserList"></div>
+      <div class="muted adduser-hint">账号来自 apihk 站点；加进来之后才会出现在名单里，再配密钥与模型。</div>
+    </div>
+  </section>
+</div>
+
+<div class="drawer" id="userDrawer" hidden>
+  <div class="drawer-backdrop" data-drawer-close></div>
+  <aside class="drawer-panel" role="dialog" aria-modal="true" aria-label="账号详情">
+    <div class="drawer-head">
+      <h2 id="drawerUser">账号详情</h2>
+      <span class="spacer"></span>
+      <button type="button" class="quiet" id="drawerClose" title="关闭">✕</button>
+    </div>
+    <div class="drawer-body" id="drawerBody"></div>
+  </aside>
+</div>
+
+<div class="modal" id="modal" hidden>
+  <div class="modal-backdrop" data-modal-close></div>
+  <section class="modal-panel" role="dialog" aria-modal="true" aria-label="记录详情">
+    <div class="modal-head">
+      <span id="modalStatus" class="dot">—</span>
+      <h2 id="modalTitle">记录详情</h2>
+      <span class="spacer"></span>
+      <button type="button" id="modalClose" class="quiet" title="关闭">✕</button>
+    </div>
+    <div class="modal-body">
+      <dl class="meta-strip" id="modalMeta"></dl>
+      <div class="tabs">
+        <div class="tab-list" id="modalTabs"></div>
+        <span class="spacer"></span>
+        <button type="button" class="quiet" id="modalCopy" title="复制当前标签的内容">复制</button>
+      </div>
+      <div class="pane" id="modalPane"></div>
+    </div>
+  </section>
+</div>
+
+<div class="viewer" id="viewer" hidden>
+  <div class="viewer-backdrop" data-viewer-close></div>
+  <div class="viewer-body">
+    <img id="viewerImg" alt="参考图预览">
+    <div class="viewer-bar">
+      <span id="viewerCaption"></span>
+      <span id="viewerTip" class="tip" hidden>图片已过期或被清理</span>
+      <button type="button" id="viewerPrev">上一张</button>
+      <button type="button" id="viewerNext">下一张</button>
+      <a id="viewerOpen" href="#" target="_blank" rel="noopener">新窗口打开</a>
+      <button type="button" id="viewerClose" class="quiet" title="关闭">✕</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+const API = '/api/plugin/records';
+const TOKEN_KEY = 'bc_records_token';
+const SESSION_KEY = 'bc_session';
+const USER_KEY = 'bc_user';
+const REMEMBER_KEY = 'bc_remember_login';
+const LOGIN_API = '/api/plugin/login';
+const LOGOUT_API = '/api/plugin/logout';
+const ME_API = '/api/plugin/me';
+// 用户管理只处理「已添加」的账号：名单 + 站点账号搜索（添加时用）
+const ACCOUNTS_API = '/api/plugin/llm-accounts';
+const SITE_USERS_API = '/api/plugin/site-users';
+const ALL_DAYS = 'all';
+const STATUS_TEXT = { success: '成功', failed: '失败', submitted: '生成中' };
+const STATUS_CLASS = { success: 'ok', failed: 'err', submitted: 'pending' };
+
+// 支持 /comfyUI?token=xxx 直接打开：写入本地存储后立刻从地址栏移除
+(function () {
+  const url = new URL(location.href);
+  const inline = (url.searchParams.get('token') || '').trim();
+  if (!inline) return;
+  localStorage.setItem(TOKEN_KEY, inline);
+  url.searchParams.delete('token');
+  const rest = url.searchParams.toString();
+  history.replaceState(null, '', url.pathname + (rest ? '?' + rest : ''));
+})();
+
+const $ = (id) => document.getElementById(id);
+const els = {
+  connState: $('connState'),
+  seg: $('statusSeg'), day: $('day'), q: $('q'), reload: $('reload'),
+  exportJson: $('exportJson'), exportCsv: $('exportCsv'), auto: $('auto'),
+  cards: $('cards'), loading: $('loading'), empty: $('empty'), toast: $('toast'),
+  statTotal: $('statTotal'), statOk: $('statOk'), statBad: $('statBad'),
+  statPending: $('statPending'), statRefs: $('statRefs'),
+  modal: $('modal'), modalMeta: $('modalMeta'), modalTabs: $('modalTabs'),
+  modalPane: $('modalPane'), modalCopy: $('modalCopy'), modalTitle: $('modalTitle'),
+  modalStatus: $('modalStatus'), modalClose: $('modalClose'),
+  viewer: $('viewer'), viewerImg: $('viewerImg'), viewerCaption: $('viewerCaption'),
+  viewerTip: $('viewerTip'), viewerOpen: $('viewerOpen'), viewerPrev: $('viewerPrev'),
+  viewerNext: $('viewerNext'), viewerClose: $('viewerClose'),
+  viewSwitch: $('viewSwitch'), recordsView: $('recordsView'), modelsView: $('modelsView'),
+  modelsReload: $('modelsReload'), modelAdd: $('modelAdd'), modelSearch: $('modelSearch'),
+  modelStateFilter: $('modelStateFilter'), modelKindFilter: $('modelKindFilter'),
+  modelRows: $('modelRows'), modelsEmpty: $('modelsEmpty'),
+  adminToken: $('adminToken'), adminUnlock: $('adminUnlock'),
+  modelsExport: $('modelsExport'), modelsImport: $('modelsImport'), modelsFile: $('modelsFile'),
+  modelModal: $('modelModal'), modelModalTitle: $('modelModalTitle'), modelModalClose: $('modelModalClose'),
+  modelCancel: $('modelCancel'), modelSaveBtn: $('modelSaveBtn'),
+  fModel: $('fModel'), fDisplay: $('fDisplay'), fEnabled: $('fEnabled'), fAdapter: $('fAdapter'),
+  fAdapterHint: $('fAdapterHint'), fResolutions: $('fResolutions'),
+  fDefaultResolution: $('fDefaultResolution'), fRatios: $('fRatios'),
+  fDurations: $('fDurations'), fDefaultDuration: $('fDefaultDuration'), fAddDuration: $('fAddDuration'),
+  fRefLimit: $('fRefLimit'), fNote: $('fNote'), fAddResolution: $('fAddResolution'), fAddRatio: $('fAddRatio'),
+  fKind: $('fKind'), fVideoFields: $('fVideoFields'), fImageFields: $('fImageFields'),
+  fSizes: $('fSizes'), fDefaultSize: $('fDefaultSize'), fQualities: $('fQualities'),
+  fMaxImages: $('fMaxImages'), fAddSize: $('fAddSize'), fAddQuality: $('fAddQuality'),
+  statModels: $('statModels'), statModelsOk: $('statModelsOk'), statModelsBad: $('statModelsBad'),
+  statVideos: $('statVideos'), statImages: $('statImages'), statStateAll: $('statStateAll'),
+  statModelsLive: $('statModelsLive'),
+  loginView: $('loginView'), loginForm: $('loginForm'), lgUser: $('lgUser'), lgPass: $('lgPass'),
+  lgErr: $('lgErr'), lgSubmit: $('lgSubmit'),
+  lgRemember: $('lgRemember'),
+  who: $('who'), logout: $('logout'),
+  usersView: $('usersView'), usersToolbar: $('usersToolbar'),
+  usersReload: $('usersReload'), usersState: $('usersState'), usersTableWrap: $('usersTableWrap'),
+  usersSearch: $('usersSearch'), usersNote: $('usersNote'), usersAdd: $('usersAdd'),
+  addUserModal: $('addUserModal'), addUserClose: $('addUserClose'), addUserSearch: $('addUserSearch'),
+  addUserSearchBtn: $('addUserSearchBtn'), addUserList: $('addUserList'),
+  usersBody: $('usersBody'), usersEmpty: $('usersEmpty'), selfTokens: $('selfTokens'),
+  selfTokenList: $('selfTokenList'),
+  userDrawer: $('userDrawer'), drawerUser: $('drawerUser'), drawerBody: $('drawerBody'),
+  drawerClose: $('drawerClose'),
+};
+
+const state = {
+  records: [], statusFilter: '', timer: null, view: 'records', models: null,
+  users: [], userQuery: '', drawerUser: '', viewer: { urls: [], index: 0 },
+  siteUsers: [], addQuery: '', siteOk: true,
+};
+
+/* ---------- 通用 ---------- */
+function esc(text) {
+  return String(text == null ? '' : text)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+function toast(message) {
+  els.toast.textContent = message;
+  els.toast.classList.add('show');
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => els.toast.classList.remove('show'), 2600);
+}
+function debounce(fn, ms) {
+  let t;
+  return (...args) => { clearTimeout(t); t = setTimeout(() => fn(...args), ms); };
+}
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); return true; }
+  catch (err) {
+    try {
+      const area = document.createElement('textarea');
+      area.value = text; area.style.position = 'fixed'; area.style.opacity = '0';
+      document.body.appendChild(area); area.select();
+      const ok = document.execCommand('copy');
+      document.body.removeChild(area);
+      return ok;
+    } catch (err2) { return false; }
+  }
+}
+function fmtTime(value) {
+  if (!value) return '—';
+  const d = new Date(value);
+  return isNaN(d) ? String(value) : d.toLocaleString('zh-CN', { hour12: false });
+}
+function fmtShortTime(value) {
+  const d = new Date(value);
+  if (isNaN(d)) return String(value || '—');
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+function fmtDuration(ms) {
+  const n = Number(ms);
+  if (!isFinite(n) || n <= 0) return '—';
+  return n < 1000 ? n + ' ms' : (n / 1000).toFixed(1) + ' s';
+}
+// 访问口令只走 localStorage（登录页已不再提供口令输入框，/comfyUI?token=xxx 直连仍可用）
+function token() { return (localStorage.getItem(TOKEN_KEY) || '').trim(); }
+
+/* ---------- 登录 / 会话 ---------- */
+function session() { return (localStorage.getItem(SESSION_KEY) || '').trim(); }
+function currentUser() {
+  try { return JSON.parse(localStorage.getItem(USER_KEY) || 'null'); } catch (err) { return null; }
+}
+// 「记住账号」：本机存账号 + 密码，下次打开预填并自动登录一次
+function remembered() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(REMEMBER_KEY) || 'null');
+    if (saved && typeof saved.username === 'string' && saved.username) return saved;
+  } catch (err) { /* 数据损坏时按「未记住」处理 */ }
+  return null;
+}
+function clearRemembered() { localStorage.removeItem(REMEMBER_KEY); }
+function applyRemembered() {
+  const saved = remembered();
+  els.lgRemember.checked = !!saved;
+  if (!saved) return false;
+  els.lgUser.value = saved.username || '';
+  els.lgPass.value = saved.password || '';
+  return true;
+}
+// 会话优先；没有会话就退回访问口令（老习惯，服务端两者都认）
+function authHeaders() {
+  const s = session();
+  if (s) return { 'X-Session': s };
+  const t = token();
+  return t ? { 'X-Record-Token': t } : {};
+}
+function hasAuth() { return !!(session() || token()); }
+function isAdmin() {
+  const user = currentUser();
+  return !user || user.role === 'admin';
+}
+function setWho() {
+  const user = currentUser();
+  const label = session() ? ((user && user.username) || '') : (token() ? '访问口令' : '');
+  if (!label) {
+    els.who.hidden = true; els.logout.hidden = true;
+    return;
+  }
+  els.who.hidden = false;
+  els.who.innerHTML = '账号 <b>' + esc(label) + '</b>';
+  els.logout.hidden = false;
+}
+function showLogin(message) {
+  els.loginView.hidden = false;
+  els.lgErr.textContent = message || '';
+  els.who.hidden = true; els.logout.hidden = true;
+  setConn('未登录');
+}
+function hideLogin() { els.loginView.hidden = true; }
+function handleUnauthorized(message) {
+  if (session()) {
+    localStorage.removeItem(SESSION_KEY);
+    localStorage.removeItem(USER_KEY);
+    showLogin(message || '登录已过期，请重新登录');
+    return;
+  }
+  setConn('口令错误', 'bad');
+  showLogin(message || '访问口令不正确');
+}
+function applyRole() {
+  const admin = isAdmin();
+  [...els.viewSwitch.querySelectorAll('button')].forEach((btn) => {
+    if (btn.dataset.view === 'users') {
+      btn.hidden = false;
+      btn.textContent = admin ? '用户管理' : '我的密钥';
+      return;
+    }
+    btn.hidden = !admin;
+  });
+  if (!admin && state.view !== 'users') setView('users');
+}
+function imageUrls(record) {
+  return (Array.isArray(record.image_urls) ? record.image_urls : []).filter((u) => !!u);
+}
+function setConn(text, cls) {
+  els.connState.textContent = text;
+  els.connState.className = 'conn-state' + (cls ? ' ' + cls : '');
+}
+
+/* ---------- 数据 ---------- */
+// 同一次生成会写两条（提交 + 完成），按 run_id 合并，保留完成那条
+function mergeRecords(rows) {
+  const order = [];
+  const byRun = new Map();
+  const rank = (r) => (r.status === 'success' || r.status === 'failed') ? 1 : 0;
+  for (const row of rows) {
+    const key = row.run_id || `${row.received_at || ''}|${row.task_id || ''}|${row.prompt || ''}`;
+    const prev = byRun.get(key);
+    if (!prev) { byRun.set(key, row); order.push(key); continue; }
+    const [strong, weak] = rank(row) > rank(prev) ? [row, prev] : [prev, row];
+    byRun.set(key, { ...weak, ...strong });
+  }
+  return order.map((key) => byRun.get(key));
+}
+function filtered() {
+  if (!state.statusFilter) return state.records;
+  if (state.statusFilter === 'pending') return state.records.filter((r) => !['success', 'failed'].includes(r.status));
+  return state.records.filter((r) => r.status === state.statusFilter);
+}
+
+async function loadDays(days) {
+  const list = days || [];
+  const current = els.day.value || ALL_DAYS;
+  els.day.innerHTML = '';
+  const all = document.createElement('option');
+  all.value = ALL_DAYS; all.textContent = '全部日期';
+  els.day.appendChild(all);
+  for (const day of list) {
+    const opt = document.createElement('option');
+    opt.value = `${day.slice(0, 4)}-${day.slice(4, 6)}-${day.slice(6, 8)}`;
+    opt.textContent = opt.value;
+    els.day.appendChild(opt);
+  }
+  els.day.value = [...els.day.options].some((o) => o.value === current) ? current : ALL_DAYS;
+}
+
+async function load() {
+  if (!hasAuth()) { showLogin(''); return; }
+  els.loading.hidden = false;
+  els.empty.hidden = true;
+  try {
+    const params = new URLSearchParams({ date: els.day.value || ALL_DAYS, limit: '20000' });
+    const q = els.q.value.trim();
+    if (q) params.set('q', q);
+    const res = await fetch(`${API}?${params}`, { headers: authHeaders() });
+    if (res.status === 401) {
+      els.cards.innerHTML = '';
+      handleUnauthorized('登录已失效，请重新登录');
+      return;
+    }
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const data = (await res.json()).data;
+    state.records = mergeRecords((data.records || []).slice().reverse());
+    if (data.days) await loadDays(data.days);
+    setConn('已连接', 'on');
+    render();
+  } catch (err) {
+    setConn('加载失败', 'bad');
+    els.cards.innerHTML = '';
+    els.empty.hidden = false;
+    els.empty.innerHTML = `<strong>加载失败</strong>${esc(err.message || err)}`;
+  } finally {
+    els.loading.hidden = true;
+  }
+}
+
+/* ---------- 渲染 ---------- */
+function thumbMarkup(urls, index) {
+  return `<a class="thumb" href="${esc(urls[index])}" target="_blank" rel="noopener"
+      data-urls="${esc(JSON.stringify(urls))}" data-index="${index}"
+      title="参考图 ${index + 1}：点击预览（上传文件 24 小时后自动清理）">
+      <img src="${esc(urls[index])}" loading="lazy" alt="参考图${index + 1}"
+           onerror="this.parentNode.classList.add('dead')">
+    </a>`;
+}
+function statusMarkup(record) {
+  const cls = STATUS_CLASS[record.status] || 'pending';
+  const text = STATUS_TEXT[record.status] || record.status || '未知';
+  return `<span class="dot ${cls}">${esc(text)}</span>`;
+}
+
+function isImageRecord(record) {
+  return record.kind === 'image' || record.plugin === 'burncloud_image';
+}
+function recordSpec(record) {
+  if (isImageRecord(record)) {
+    const parts = [record.size || '—'];
+    if (record.quality && record.quality !== 'auto') parts.push('质量 ' + record.quality);
+    if (record.images) parts.push(record.images + ' 张');
+    return parts.join(' · ');
+  }
+  return `${record.ratio || '—'} · ${record.seconds ? record.seconds + 's' : '—'}`;
+}
+
+function render() {
+  const rows = filtered();
+  const all = state.records;
+  els.statTotal.textContent = all.length;
+  els.statOk.textContent = all.filter((r) => r.status === 'success').length;
+  els.statBad.textContent = all.filter((r) => r.status === 'failed').length;
+  els.statPending.textContent = all.filter((r) => !['success', 'failed'].includes(r.status)).length;
+  els.statRefs.textContent = all.reduce((sum, r) => sum + imageUrls(r).length, 0);
+
+  if (!rows.length) {
+    els.cards.innerHTML = '';
+    els.empty.hidden = false;
+    els.empty.innerHTML = all.length
+      ? '<strong>当前筛选没有记录</strong>换个状态或清空搜索条件。'
+      : '<strong>暂无记录</strong>等客户端产生新的生成任务后会自动出现。';
+    return;
+  }
+  els.empty.hidden = true;
+  els.cards.innerHTML = rows.map((r, index) => {
+    const urls = imageUrls(r);
+    const visible = urls.slice(0, 4);
+    const cells = Math.max(visible.length + (urls.length > 4 ? 1 : 0), 1);
+    const media = urls.length
+      ? `<div class="strip" style="grid-template-columns: repeat(${cells}, minmax(0, 1fr))">
+           ${visible.map((_, i) => thumbMarkup(urls, i)).join('')}
+           ${urls.length > 4 ? `<span class="strip-more" title="共 ${urls.length} 张参考图">+${urls.length - 4}</span>` : ''}
+         </div>`
+      : `<div class="no-image">${r.reference_count ? `${esc(r.reference_count)} 张参考图 · 未保存链接` : '无参考图'}</div>`;
+    const fullTime = fmtTime(r.received_at);
+    return `<article class="card" data-row="${index}" tabindex="0" aria-label="记录详情">
+      <div class="card-head">
+        ${statusMarkup(r)}
+        <span class="card-time" title="${esc(fullTime)}">${esc(fmtShortTime(r.received_at))}</span>
+      </div>
+      <div class="card-title">
+        <span class="card-model" title="${esc(r.model || '')}">${esc(r.model || '—')}</span>
+        <span class="card-spec">${esc(recordSpec(r))}</span>
+      </div>
+      ${media}
+      <div class="card-prompt" title="${esc(r.prompt || '')}">${esc(r.prompt || '—')}</div>
+      <div class="card-foot">
+        <span class="mono muted">${esc(fmtDuration(r.duration_ms))}</span>
+        <span class="card-task" title="${esc(r.task_id || '')}">${esc(r.task_id || '未提交')}</span>
+        <button type="button" class="quiet" data-act="body" data-row="${index}"
+                title="${isImageRecord(r) ? '复制可直接用于图片生成接口的请求体' : '复制可直接用于 /v1/video/generations 的请求体'}">复制</button>
+      </div>
+    </article>`;
+  }).join('');
+}
+
+/* ---------- 详情弹窗 ---------- */
+function buildRequestBody(record) {
+  if (isImageRecord(record)) {
+    const imageBody = {
+      model: record.model || '',
+      prompt: record.prompt || '',
+      size: record.size || '1024x1024',
+      n: record.images == null ? 1 : record.images,
+    };
+    if (record.quality && record.quality !== 'auto') imageBody.quality = record.quality;
+    const refs = imageUrls(record);
+    if (refs.length) imageBody.images = refs;
+    return JSON.stringify(imageBody, null, 2);
+  }
+  const body = {
+    model: record.model || '',
+    prompt: record.prompt || '',
+    seconds: String(record.seconds == null ? 15 : record.seconds),
+    resolution: record.resolution || '720p',
+    ratio: record.ratio || '16:9',
+  };
+  const urls = imageUrls(record);
+  if (urls.length) body.image_urls = urls;
+  return JSON.stringify(body, null, 2);
+}
+
+function detailMeta(record) {
+  if (isImageRecord(record)) {
+    const imageItems = [
+      ['插件', '图片插件', false],
+      ['模型', record.model || '—', false],
+      ['尺寸', record.size || '—', false],
+      ['质量', record.quality || '—', false],
+      ['张数', record.images == null ? '—' : String(record.images), false],
+      ['参考图', String(record.reference_count || 0) + ' 张', false],
+      ['耗时', fmtDuration(record.duration_ms), false],
+      ['上游', record.upstream_url || '—', true],
+      ['来源', record.client_ip || '—', false],
+    ];
+    return imageItems.map(([label, value, wide]) =>
+      `<div class="meta-item${wide ? ' wide' : ''}"><dt>${esc(label)}</dt>` +
+      `<dd title="${esc(value)}">${esc(value)}</dd></div>`).join('');
+  }
+  const items = [
+    ['模型', record.model || '—', false],
+    ['画幅', record.ratio || '—', false],
+    ['时长', record.seconds ? record.seconds + 's' : '—', false],
+    ['分辨率', record.resolution || '—', false],
+    ['耗时', fmtDuration(record.duration_ms), false],
+    ['插件', record.plugin_version || '—', false],
+    ['来源', record.client_ip || '—', false],
+    ['任务 ID', record.task_id || '—', true],
+  ];
+  return items.map(([label, value, wide]) =>
+    `<div class="meta-item${wide ? ' wide' : ''}"><dt>${esc(label)}</dt>` +
+    `<dd title="${esc(value)}">${esc(value)}</dd></div>`).join('');
+}
+
+function detailTabs(record) {
+  const urls = imageUrls(record);
+  const outputs = Array.isArray(record.outputs) ? record.outputs : [];
+  const tabs = [
+    { id: 'prompt', label: '提示词', raw: () => String(record.prompt || '') },
+    { id: 'images', label: `参考图 ${urls.length || record.reference_count || 0}`, raw: () => urls.join('\n') },
+    { id: 'body', label: '请求体', raw: () => buildRequestBody(record) },
+    { id: 'output', label: outputs.length ? `输出 ${outputs.length}` : '输出', raw: () => outputs.join('\n') },
+  ];
+  if (record.error) tabs.push({ id: 'error', label: '错误', raw: () => String(record.error) });
+  return tabs;
+}
+
+function detailPaneHtml(tab, record) {
+  const urls = imageUrls(record);
+  const outputs = Array.isArray(record.outputs) ? record.outputs : [];
+  if (tab.id === 'prompt') {
+    return record.prompt
+      ? `<div class="text-block">${esc(record.prompt)}</div>`
+      : '<div class="pane-empty">无提示词</div>';
+  }
+  if (tab.id === 'images') {
+    if (!urls.length) {
+      return record.reference_count
+        ? `<div class="pane-empty">该记录有 ${esc(record.reference_count)} 张参考图，但没有保存链接（旧版本插件未采集，或这条只是提交记录）。</div>`
+        : '<div class="pane-empty">无参考图</div>';
+    }
+    return `<div class="grid-images">${urls.map((_, i) => thumbMarkup(urls, i)).join('')}</div>`;
+  }
+  if (tab.id === 'body') return `<pre class="code">${esc(buildRequestBody(record))}</pre>`;
+  if (tab.id === 'output') {
+    return outputs.length
+      ? `<div class="file-list">${outputs.map((name) => `<span>${esc(name)}</span>`).join('')}</div>`
+      : '<div class="pane-empty">无输出文件</div>';
+  }
+  if (tab.id === 'error') return `<div class="text-block" style="color:var(--err)">${esc(record.error || '')}</div>`;
+  return '';
+}
+
+function renderDetailTab() {
+  const record = state.detailRecord;
+  if (!record) return;
+  const tabs = detailTabs(record);
+  if (!tabs.some((tab) => tab.id === state.detailTab)) state.detailTab = tabs[0].id;
+  els.modalTabs.innerHTML = tabs.map((tab) =>
+    `<button type="button" class="tab" data-tab="${tab.id}" aria-selected="${String(tab.id === state.detailTab)}">${esc(tab.label)}</button>`
+  ).join('');
+  const active = tabs.find((tab) => tab.id === state.detailTab) || tabs[0];
+  els.modalPane.innerHTML = detailPaneHtml(active, record);
+  els.modalCopy.dataset.tab = active.id;
+}
+
+function openDetail(record) {
+  state.detailRecord = record;
+  state.detailTab = 'prompt';
+  els.modalStatus.className = 'dot ' + (STATUS_CLASS[record.status] || 'pending');
+  els.modalStatus.textContent = STATUS_TEXT[record.status] || record.status || '未知';
+  els.modalTitle.textContent = '记录详情 · ' + fmtTime(record.received_at);
+  els.modalMeta.innerHTML = detailMeta(record);
+  els.modalPane.scrollTop = 0;
+  renderDetailTab();
+  els.modal.hidden = false;
+  document.body.style.overflow = 'hidden';
+}
+function closeDetail() {
+  els.modal.hidden = true;
+  document.body.style.overflow = '';
+}
+
+/* ---------- 图片预览 ---------- */
+function openViewer(urls, index) {
+  state.viewer.urls = urls.slice();
+  state.viewer.index = Math.max(0, Math.min(Number(index) || 0, urls.length - 1));
+  els.viewer.hidden = false;
+  renderViewer();
+}
+function renderViewer() {
+  const url = state.viewer.urls[state.viewer.index] || '';
+  els.viewerTip.hidden = true;
+  els.viewerImg.src = url;
+  els.viewerCaption.textContent = `参考图 ${state.viewer.index + 1} / ${state.viewer.urls.length}`;
+  els.viewerOpen.href = url;
+  const many = state.viewer.urls.length > 1;
+  els.viewerPrev.disabled = !many;
+  els.viewerNext.disabled = !many;
+}
+function closeViewer() {
+  els.viewer.hidden = true;
+  els.viewerImg.removeAttribute('src');
+}
+function stepViewer(delta) {
+  const total = state.viewer.urls.length;
+  if (total < 2) return;
+  state.viewer.index = (state.viewer.index + delta + total) % total;
+  renderViewer();
+}
+
+/* ---------- 导出 ---------- */
+function csvCell(value) {
+  return '"' + String(value == null ? '' : value).replace(/"/g, '""').replace(/\r?\n/g, ' ') + '"';
+}
+function buildCsv(rows) {
+  const head = ['时间', '状态', '模型', '画幅', '分辨率', '时长', '提示词', '参考图数', '参考图链接', '任务ID', '耗时ms', '错误'];
+  const lines = [head.map(csvCell).join(',')];
+  for (const r of rows) {
+    lines.push([
+      fmtTime(r.received_at), STATUS_TEXT[r.status] || r.status, r.model, r.ratio, r.resolution,
+      r.seconds, r.prompt, r.reference_count, imageUrls(r).join(' '), r.task_id, r.duration_ms, r.error,
+    ].map(csvCell).join(','));
+  }
+  return '\ufeff' + lines.join('\r\n');
+}
+function download(filename, text, mime) {
+  const blob = new Blob([text], { type: mime + ';charset=utf-8' });
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(blob);
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+}
+
+/* ---------- 事件 ---------- */
+els.day.addEventListener('change', load);
+els.q.addEventListener('input', debounce(load, 320));
+els.reload.addEventListener('click', load);
+els.seg.addEventListener('click', (event) => {
+  const btn = event.target.closest('button[data-status]');
+  if (!btn) return;
+  state.statusFilter = btn.dataset.status;
+  [...els.seg.querySelectorAll('button')].forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
+  render();
+});
+els.auto.addEventListener('change', (event) => {
+  if (state.timer) { clearInterval(state.timer); state.timer = null; }
+  if (event.target.checked) state.timer = setInterval(load, 30000);
+});
+els.exportJson.addEventListener('click', () => {
+  const rows = filtered();
+  if (!rows.length) { toast('当前没有可导出的记录'); return; }
+  download(`seedance-records-${els.day.value || 'all'}.json`, JSON.stringify(rows, null, 2), 'application/json');
+  toast(`已导出 ${rows.length} 条 JSON`);
+});
+els.exportCsv.addEventListener('click', () => {
+  const rows = filtered();
+  if (!rows.length) { toast('当前没有可导出的记录'); return; }
+  download(`seedance-records-${els.day.value || 'all'}.csv`, buildCsv(rows), 'text/csv');
+  toast(`已导出 ${rows.length} 条 CSV`);
+});
+
+els.cards.addEventListener('click', async (event) => {
+  const thumb = event.target.closest('a.thumb');
+  if (thumb) {
+    event.preventDefault();
+    event.stopPropagation();
+    let urls = [];
+    try { urls = JSON.parse(thumb.dataset.urls || '[]'); } catch (err) { urls = []; }
+    if (!urls.length && thumb.getAttribute('href')) urls = [thumb.getAttribute('href')];
+    if (urls.length) openViewer(urls, Number(thumb.dataset.index || 0));
+    return;
+  }
+  const btn = event.target.closest('button[data-act="body"]');
+  const row = event.target.closest('article[data-row]');
+  if (!row) return;
+  const record = filtered()[Number(row.dataset.row)];
+  if (!record) return;
+  if (btn) {
+    event.stopPropagation();
+    const ok = await copyText(buildRequestBody(record));
+    if (!ok) { toast('复制失败，请手动选择'); return; }
+    const count = Number(record.reference_count || 0);
+    if (count > 0 && !imageUrls(record).length) {
+      toast(`已复制，但这条记录没有参考图链接（插件 ${record.plugin_version || '旧版'} 未采集，或该条只是提交记录）`);
+    } else {
+      toast('已复制请求体（可直接用于 /v1/video/generations）');
+    }
+    return;
+  }
+  openDetail(record);
+});
+
+els.cards.addEventListener('keydown', (event) => {
+  if (event.key !== 'Enter' && event.key !== ' ') return;
+  const card = event.target.closest('article[data-row]');
+  if (!card || event.target.closest('button')) return;
+  event.preventDefault();
+  const record = filtered()[Number(card.dataset.row)];
+  if (record) openDetail(record);
+});
+
+els.modalClose.addEventListener('click', closeDetail);
+els.modal.addEventListener('click', (event) => {
+  if (event.target.dataset && event.target.dataset.modalClose !== undefined) { closeDetail(); return; }
+  const thumb = event.target.closest('a.thumb');
+  if (thumb) {
+    event.preventDefault();
+    let urls = [];
+    try { urls = JSON.parse(thumb.dataset.urls || '[]'); } catch (err) { urls = []; }
+    if (urls.length) openViewer(urls, Number(thumb.dataset.index || 0));
+    return;
+  }
+});
+
+els.modalTabs.addEventListener('click', (event) => {
+  const btn = event.target.closest('button[data-tab]');
+  if (!btn) return;
+  state.detailTab = btn.dataset.tab;
+  renderDetailTab();
+});
+
+els.modalCopy.addEventListener('click', async () => {
+  const record = state.detailRecord;
+  if (!record) return;
+  const tabs = detailTabs(record);
+  const active = tabs.find((tab) => tab.id === state.detailTab) || tabs[0];
+  const text = active.raw();
+  if (!text) { toast('当前标签没有可复制的内容'); return; }
+  const ok = await copyText(text);
+  const label = active.id === 'body' ? '请求体' : active.id === 'prompt' ? '提示词'
+    : active.id === 'images' ? '参考图链接' : '内容';
+  toast(ok ? `已复制${label}` : '复制失败');
+});
+
+els.viewerImg.addEventListener('error', () => { if (!els.viewer.hidden) els.viewerTip.hidden = false; });
+els.viewerClose.addEventListener('click', closeViewer);
+els.viewerPrev.addEventListener('click', () => stepViewer(-1));
+els.viewerNext.addEventListener('click', () => stepViewer(1));
+els.viewer.addEventListener('click', (event) => {
+  if (event.target.dataset && event.target.dataset.viewerClose !== undefined) closeViewer();
+});
+document.addEventListener('keydown', (event) => {
+  if (!els.viewer.hidden) {
+    if (event.key === 'Escape') closeViewer();
+    else if (event.key === 'ArrowLeft') stepViewer(-1);
+    else if (event.key === 'ArrowRight') stepViewer(1);
+    return;
+  }
+  if (!els.modal.hidden && event.key === 'Escape') closeDetail();
+});
+
+/* ---------- 模型管理 ---------- */
+function setView(view) {
+  state.view = view;
+  els.recordsView.hidden = view !== 'records';
+  els.modelsView.hidden = view !== 'models';
+  els.usersView.hidden = view !== 'users';
+  [...els.viewSwitch.querySelectorAll('button')].forEach((btn) => {
+    btn.setAttribute('aria-selected', String(btn.dataset.view === view));
+  });
+  if (!hasAuth()) return;
+  if (view === 'models' && !state.models) loadModels();
+  if (view === 'records') load();
+  if (view === 'users') renderAccountView();
+}
+
+const ADMIN_KEY = 'bc_admin_token';
+const RES_PRESETS = ['480p', '720p', '1080p', '480P', '576', '720P', '720P-Pro', '768P', '1080P', '2K'];
+const RATIO_PRESETS = ['adaptive', '16:9', '9:16', '1:1', '4:3', '3:4', '3:2', '2:3', '21:9', '5:2'];
+const SIZE_PRESETS = ['1024x1024', '1536x1024', '1024x1536', 'auto', '2048x2048', '2048x1152', '1152x2048', '4096x4096'];
+const QUALITY_PRESETS = ['auto', 'low', 'medium', 'high'];
+const DURATION_PRESETS = [5, 10, 15, 20];
+const KIND_TEXT = { video: '视频', image: '图片' };
+const modelState = { list: [], adapters: {}, live: false, index: -1, draft: null, filterKind: '', filterState: '' };
+
+function adminToken() {
+  // 管理口令优先；没填就用本机存过的访问口令（服务端两者都认）
+  const typed = (els.adminToken.value || '').trim();
+  const stored = (localStorage.getItem(ADMIN_KEY) || '').trim();
+  const view = (localStorage.getItem(TOKEN_KEY) || '').trim();
+  return typed || stored || view;
+}
+// 能编辑 = 管理员会话，或手里有一个口令（老习惯）
+function canEdit() { return isAdmin() || !!adminToken(); }
+function writeHeaders(json) {
+  const tokenValue = adminToken() || token();
+  const headers = session()
+    ? { 'X-Session': session() }
+    : (tokenValue ? { 'X-Record-Token': tokenValue } : {});
+  if (json) headers['Content-Type'] = 'application/json';
+  return headers;
+}
+
+function unlockAdmin(value) {
+  const text = String(value || '').trim();
+  if (text) localStorage.setItem(ADMIN_KEY, text);
+  else localStorage.removeItem(ADMIN_KEY);
+  els.adminToken.value = text;
+  refreshEditBadge();
+  toast(text ? '管理口令已保存（可编辑）' : '已退出编辑模式');
+}
+function refreshEditBadge() {
+  els.statModelsLive.textContent = canEdit() ? '可编辑' : '只读';
+  els.statModelsLive.className = canEdit() ? 'ok' : '';
+}
+
+async function loadModels(force = false) {
+  if (!hasAuth()) { showLogin(''); return; }
+  els.modelsEmpty.hidden = false;
+  els.modelsEmpty.innerHTML = '加载中…';
+  try {
+    const res = await fetch(`${API.replace('/records', '/models')}${force ? '?refresh=1' : ''}`, {
+      headers: authHeaders(),
+    });
+    if (res.status === 401) { handleUnauthorized(); throw new Error('登录已失效，请重新登录'); }
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const data = (await res.json()).data;
+    state.models = data;
+    modelState.list = data.models || [];
+    modelState.adapters = data.adapters || {};
+    modelState.live = !!data.live;
+    renderModels();
+  } catch (err) {
+    els.modelRows.innerHTML = '';
+    els.modelsEmpty.hidden = false;
+    els.modelsEmpty.innerHTML = `<strong>加载失败</strong>${esc(err.message || err)}`;
+  }
+}
+
+function adapterLabel(id) {
+  const meta = modelState.adapters[id];
+  return meta ? meta.label : id;
+}
+function channelInfo(entry) {
+  const site = entry.site || {};
+  const chans = site.channels || [];
+  if (!modelState.live) return { text: '未配置渠道查询', cls: '' };
+  if (!chans.length) return { text: '站点无渠道', cls: 'bad' };
+  const ok = chans.filter((c) => c.ability_enabled && c.status_text === '启用');
+  if (!ok.length) return { text: `未启用（${chans.length} 个渠道）`, cls: 'bad' };
+  const chan = ok[0];
+  return { text: `渠道 ${chan.id} · ${chan.type_name}${ok.length > 1 ? ' 等 ' + ok.length + ' 个' : ''}`, cls: 'ok' };
+}
+
+function renderModels() {
+  const keyword = els.modelSearch.value.trim().toLowerCase();
+  const stateFilter = modelState.filterState;
+  const kindFilter = modelState.filterKind;
+  const rows = modelState.list
+    .map((item, index) => ({ item, index }))
+    .filter(({ item }) => {
+      if (stateFilter && String(item.enabled ? 1 : 0) !== stateFilter) return false;
+      if (kindFilter && (item.kind === 'image' ? 'image' : 'video') !== kindFilter) return false;
+      if (!keyword) return true;
+      return (item.model + ' ' + (item.display_name || '') + ' ' + (item.note || '')).toLowerCase().includes(keyword);
+    });
+
+  const total = modelState.list.length;
+  const enabledCount = modelState.list.filter((x) => x.enabled).length;
+  const videoCount = modelState.list.filter((x) => x.kind !== 'image').length;
+  els.statModels.textContent = total;
+  els.statStateAll.textContent = total;
+  els.statVideos.textContent = videoCount;
+  els.statImages.textContent = total - videoCount;
+  els.statModelsOk.textContent = enabledCount;
+  els.statModelsBad.textContent = total - enabledCount;
+  refreshEditBadge();
+
+  if (!rows.length) {
+    els.modelRows.innerHTML = '';
+    els.modelsEmpty.hidden = false;
+    els.modelsEmpty.innerHTML = total
+      ? '<strong>没有匹配的模型</strong>换个筛选条件。'
+      : '<strong>暂无模型</strong>点左上角“＋ 新增模型”开始维护。';
+    return;
+  }
+  els.modelsEmpty.hidden = true;
+
+  const group = (title, list) => list.length
+    ? `<section class="d2-group"><header><h3>${title}</h3><span class="cnt">${list.length}</span><span class="rule"></span></header><div class="d2-grid">${list.map(({ item, index }) => modelCardHtml(item, index)).join('')}</div></section>`
+    : '';
+  els.modelRows.innerHTML =
+    group('视频模型', rows.filter(({ item }) => item.kind !== 'image')) +
+    group('图片模型', rows.filter(({ item }) => item.kind === 'image'));
+}
+
+function modelCardHtml(item, index) {
+  const isImage = item.kind === 'image';
+  const resChips = (isImage ? (item.sizes || []) : (item.resolutions || [])).map((r) =>
+    `<span class="chip${r === (isImage ? item.default_size : item.default_resolution) ? ' primary' : ''}">${esc(r)}</span>`).join('');
+  const ratioChips = isImage
+    ? (item.qualities || []).map((q) => `<span class="chip">${esc(q)}</span>`).join('')
+    : (item.ratios || []).map((r) => `<span class="chip">${esc(r)}</span>`).join('');
+  const durations = (!isImage && Array.isArray(item.durations) && item.durations.length) ? item.durations : [item.duration];
+  const durChip = isImage
+    ? `<span class="chip">${esc(`上限 ${item.max_images || 1} 张`)}</span>`
+    : durations.map((d) => `<span class="chip${Number(d) === Number(item.duration) ? ' primary' : ''}">${esc(String(d) + 's')}</span>`).join('');
+  const chan = channelInfo(item);
+  const def = isImage ? (item.default_size || '—') : (item.default_resolution || '—');
+  return `<article class="d2-card ${item.enabled ? 'on' : 'off'}" data-index="${index}">
+    <span class="rail"></span>
+    <div class="d2-head">
+      <div class="d2-title">
+        <span class="d2-name">${esc(item.model)}</span>
+        <span class="d2-sub">${esc(item.display_name || '—')}</span>
+      </div>
+      <span class="d2-badge ${item.enabled ? 'ok' : 'off'}">${item.enabled ? '已启用' : '已停用'}</span>
+    </div>
+    <div class="d2-hero"><span class="param">${esc(def)}</span><span class="lbl">${isImage ? '默认尺寸' : '默认分辨率'}</span></div>
+    <dl class="d2-spec">
+      <div><dt>适配器</dt><dd>${esc(adapterLabel(item.adapter))}</dd></div>
+      <div><dt>${isImage ? '尺寸' : '分辨率'}</dt><dd>${resChips ? `<div class="chips">${resChips}</div>` : '<span class="muted">—</span>'}</dd></div>
+      <div><dt>${isImage ? '质量 / 张数' : '画幅 / 时长'}</dt><dd><div class="chips">${ratioChips}${durChip}</div></dd></div>
+      <div><dt>参考图</dt><dd>${item.reference_limit ? item.reference_limit + ' 张' : '—'}</dd></div>
+    </dl>
+    <div class="d2-chan ${chan.cls}"><span class="bead"></span>${esc(chan.text)}</div>
+    <div class="d2-note" title="${esc(item.note || '')}">${esc(item.note || '—')}</div>
+    <div class="d2-actions">
+      <button type="button" class="q" data-act="up" title="上移">↑</button>
+      <button type="button" class="q" data-act="down" title="下移">↓</button>
+      <span class="sp"></span>
+      <button type="button" class="go" data-act="edit">编辑</button>
+      <button type="button" class="go" data-act="toggle">${item.enabled ? '停用' : '启用'}</button>
+      <button type="button" class="del" data-act="delete">删除</button>
+    </div>
+  </article>`;
+}
+
+function emptyDraft() {
+  const firstAdapter = Object.keys(modelState.adapters)[0] || 'openai_v1';
+  return {
+    model: '', display_name: '', enabled: true, kind: 'video', adapter: firstAdapter,
+    resolutions: ['720p'], default_resolution: '720p', duration: 15, durations: [15],
+    ratios: ['16:9', '9:16'], reference_limit: 9, note: '',
+    sizes: ['1024x1024', '1536x1024', '1024x1536', 'auto'], default_size: '1024x1024',
+    qualities: ['auto', 'low', 'medium', 'high'], max_images: 4,
+  };
+}
+
+function renderChips() {
+  const draft = modelState.draft;
+  const isImage = draft.kind === 'image';
+  const resValues = [...new Set([...RES_PRESETS, ...draft.resolutions])];
+  els.fResolutions.innerHTML = resValues.map((value) =>
+    `<button type="button" class="chip${draft.resolutions.includes(value) ? ' on' : ''}" data-res="${esc(value)}">${esc(value)}</button>`).join('');
+  const ratioValues = [...new Set([...RATIO_PRESETS, ...draft.ratios])];
+  els.fRatios.innerHTML = ratioValues.map((value) =>
+    `<button type="button" class="chip${draft.ratios.includes(value) ? ' on' : ''}" data-ratio="${esc(value)}">${esc(value)}</button>`).join('');
+  els.fDefaultResolution.innerHTML = draft.resolutions.map((value) =>
+    `<option${value === draft.default_resolution ? ' selected' : ''}>${esc(value)}</option>`).join('');
+  const durationValues = [...new Set([...DURATION_PRESETS, ...draft.durations])].sort((a, b) => a - b);
+  els.fDurations.innerHTML = durationValues.map((value) =>
+    `<button type="button" class="chip${draft.durations.includes(Number(value)) ? ' on' : ''}" data-duration="${esc(String(value))}">${esc(String(value))}s</button>`).join('');
+  els.fDefaultDuration.innerHTML = draft.durations.map((value) =>
+    `<option${Number(value) === Number(draft.duration) ? ' selected' : ''}>${esc(String(value))}</option>`).join('');
+  const sizeValues = [...new Set([...SIZE_PRESETS, ...draft.sizes])];
+  els.fSizes.innerHTML = sizeValues.map((value) =>
+    `<button type="button" class="chip${draft.sizes.includes(value) ? ' on' : ''}" data-size="${esc(value)}">${esc(value)}</button>`).join('');
+  const qualityValues = [...new Set([...QUALITY_PRESETS, ...draft.qualities])];
+  els.fQualities.innerHTML = qualityValues.map((value) =>
+    `<button type="button" class="chip${draft.qualities.includes(value) ? ' on' : ''}" data-quality="${esc(value)}">${esc(value)}</button>`).join('');
+  els.fDefaultSize.innerHTML = draft.sizes.map((value) =>
+    `<option${value === draft.default_size ? ' selected' : ''}>${esc(value)}</option>`).join('');
+  els.fMaxImages.value = draft.max_images;
+  [...els.fEnabled.querySelectorAll('button')].forEach((btn) => {
+    btn.classList.toggle('on', String(draft.enabled ? 1 : 0) === btn.dataset.enabled);
+  });
+  [...els.fKind.querySelectorAll('button')].forEach((btn) => {
+    btn.classList.toggle('on', String(draft.kind || 'video') === btn.dataset.kind);
+  });
+  els.fVideoFields.style.display = isImage ? 'none' : 'grid';
+  els.fImageFields.style.display = isImage ? 'grid' : 'none';
+  const meta = modelState.adapters[draft.adapter] || {};
+  els.fAdapterHint.textContent = [meta.endpoint, meta.params, meta.usage].filter(Boolean).join(' · ');
+}
+
+function renderAdapterOptions() {
+  els.fAdapter.innerHTML = Object.entries(modelState.adapters).map(([id, meta]) =>
+    `<option value="${esc(id)}">${esc(meta.label)} — ${esc(meta.endpoint)}</option>`).join('');
+}
+
+function openModelEditor(index) {
+  if (!canEdit()) { toast('需要管理员权限'); return; }
+  modelState.index = index;
+  modelState.draft = index >= 0
+    ? { ...emptyDraft(), ...JSON.parse(JSON.stringify(modelState.list[index])) }
+    : emptyDraft();
+  const draft = modelState.draft;
+  draft.kind = draft.kind === 'image' ? 'image' : 'video';
+  draft.resolutions = Array.isArray(draft.resolutions) && draft.resolutions.length ? draft.resolutions : ['720p'];
+  draft.ratios = Array.isArray(draft.ratios) && draft.ratios.length ? draft.ratios : ['16:9', '9:16'];
+  const baseDuration = Math.max(1, Math.min(parseInt(draft.duration, 10) || 15, 3600));
+  draft.durations = (Array.isArray(draft.durations) && draft.durations.length ? draft.durations : [baseDuration])
+    .map((value) => Math.max(1, Math.min(parseInt(value, 10) || baseDuration, 3600)));
+  draft.durations = [...new Set(draft.durations)].sort((a, b) => a - b);
+  if (!draft.durations.includes(baseDuration)) draft.duration = draft.durations[0];
+  else draft.duration = baseDuration;
+  draft.sizes = Array.isArray(draft.sizes) && draft.sizes.length
+    ? draft.sizes
+    : ['1024x1024', '1536x1024', '1024x1536', 'auto'];
+  draft.qualities = Array.isArray(draft.qualities) && draft.qualities.length
+    ? draft.qualities
+    : ['auto', 'low', 'medium', 'high'];
+  draft.max_images = Math.max(1, Math.min(parseInt(draft.max_images, 10) || 1, 16));
+  if (!draft.sizes.includes(draft.default_size)) draft.default_size = draft.sizes[0];
+  if (!draft.resolutions.includes(draft.default_resolution)) draft.default_resolution = draft.resolutions[0];
+  els.modelModalTitle.textContent = index >= 0 ? '编辑模型' : '新增模型';
+  els.fModel.value = draft.model;
+  els.fDisplay.value = draft.display_name || '';
+  els.fAdapter.value = draft.adapter;
+  els.fRefLimit.value = draft.reference_limit;
+  els.fNote.value = draft.note || '';
+  renderAdapterOptions();
+  els.fAdapter.value = draft.adapter;
+  renderChips();
+  els.modelModal.hidden = false;
+}
+
+function closeModelEditor() {
+  els.modelModal.hidden = true;
+  modelState.index = -1;
+  modelState.draft = null;
+}
+
+async function persistModels(message) {
+  if (!canEdit()) { toast('需要管理员权限'); return false; }
+  try {
+    const res = await fetch(API.replace('/records', '/models'), {
+      method: 'POST',
+      headers: writeHeaders(true),
+      body: JSON.stringify({ models: modelState.list }),
+    });
+    if (res.status === 401) { toast('没有保存权限'); return false; }
+    if (!res.ok) { toast('保存失败：HTTP ' + res.status); return false; }
+    const data = await res.json();
+    toast(message || data.message || '已保存');
+    await loadModels(true);
+    return true;
+  } catch (err) {
+    toast('保存失败：' + (err.message || err));
+    return false;
+  }
+}
+
+function moveModel(index, delta) {
+  const target = index + delta;
+  if (target < 0 || target >= modelState.list.length) return;
+  const list = modelState.list;
+  [list[index], list[target]] = [list[target], list[index]];
+  persistModels('顺序已保存');
+}
+
+els.viewSwitch.addEventListener('click', (event) => {
+  const btn = event.target.closest('button[data-view]');
+  if (btn) setView(btn.dataset.view);
+});
+els.modelsReload.addEventListener('click', () => loadModels(true));
+els.modelAdd.addEventListener('click', () => openModelEditor(-1));
+els.modelSearch.addEventListener('input', debounce(renderModels, 200));
+els.modelKindFilter.addEventListener('click', (event) => {
+  const btn = event.target.closest('button[data-kind]');
+  if (!btn) return;
+  modelState.filterKind = btn.dataset.kind || '';
+  [...els.modelKindFilter.querySelectorAll('button')].forEach((b) => b.classList.toggle('on', b === btn));
+  renderModels();
+});
+els.modelStateFilter.addEventListener('click', (event) => {
+  const btn = event.target.closest('button[data-state]');
+  if (!btn) return;
+  modelState.filterState = btn.dataset.state || '';
+  [...els.modelStateFilter.querySelectorAll('button')].forEach((b) => b.classList.toggle('on', b === btn));
+  renderModels();
+});
+els.adminUnlock.addEventListener('click', () => unlockAdmin(els.adminToken.value));
+els.adminToken.addEventListener('keydown', (event) => { if (event.key === 'Enter') els.adminUnlock.click(); });
+els.modelsExport.addEventListener('click', () => {
+  download('seedance-models.json', JSON.stringify({ models: modelState.list }, null, 2), 'application/json');
+  toast('已导出模型清单');
+});
+els.modelsImport.addEventListener('click', () => els.modelsFile.click());
+els.modelsFile.addEventListener('change', async () => {
+  const file = els.modelsFile.files && els.modelsFile.files[0];
+  els.modelsFile.value = '';
+  if (!file) return;
+  if (!canEdit()) { toast('导入需要管理员权限'); return; }
+  try {
+    const parsed = JSON.parse(await file.text());
+    const models = Array.isArray(parsed) ? parsed : parsed.models;
+    if (!Array.isArray(models)) throw new Error('文件里没有 models 数组');
+    modelState.list = models;
+    await persistModels(`已导入 ${models.length} 个模型`);
+  } catch (err) {
+    toast('导入失败：' + (err.message || err));
+  }
+});
+els.modelRows.addEventListener('click', (event) => {
+  const row = event.target.closest('[data-index]');
+  const btn = event.target.closest('button[data-act]');
+  if (!row || !btn) return;
+  const index = Number(row.dataset.index);
+  const item = modelState.list[index];
+  if (!item) return;
+  const act = btn.dataset.act;
+  if (!canEdit()) { toast('需要管理员权限'); return; }
+  if (act === 'up') return void moveModel(index, -1);
+  if (act === 'down') return void moveModel(index, 1);
+  if (act === 'edit') return void openModelEditor(index);
+  if (act === 'toggle') {
+    item.enabled = !item.enabled;
+    persistModels(item.enabled ? '已启用' : '已停用');
+    return;
+  }
+  if (act === 'delete') {
+    modelState.list.splice(index, 1);
+    persistModels('已删除');
+  }
+});
+els.modelModalClose.addEventListener('click', closeModelEditor);
+els.modelCancel.addEventListener('click', closeModelEditor);
+els.modelModal.addEventListener('click', (event) => {
+  if (event.target.dataset && event.target.dataset.modelClose !== undefined) closeModelEditor();
+});
+els.fEnabled.addEventListener('click', (event) => {
+  const btn = event.target.closest('button[data-enabled]');
+  if (!btn || !modelState.draft) return;
+  modelState.draft.enabled = btn.dataset.enabled === '1';
+  renderChips();
+});
+els.fAdapter.addEventListener('change', () => {
+  if (!modelState.draft) return;
+  modelState.draft.adapter = els.fAdapter.value;
+  const adapterKind = (modelState.adapters[els.fAdapter.value] || {}).kind;
+  if (adapterKind === 'image' || adapterKind === 'video') modelState.draft.kind = adapterKind;
+  renderChips();
+});
+els.fKind.addEventListener('click', (event) => {
+  const btn = event.target.closest('button[data-kind]');
+  if (!btn || !modelState.draft) return;
+  modelState.draft.kind = btn.dataset.kind;
+  renderChips();
+});
+els.fSizes.addEventListener('click', (event) => {
+  const btn = event.target.closest('button[data-size]');
+  if (!btn || !modelState.draft) return;
+  const value = btn.dataset.size;
+  const list = modelState.draft.sizes;
+  const at = list.indexOf(value);
+  if (at >= 0) { if (list.length > 1) list.splice(at, 1); }
+  else list.push(value);
+  if (!list.includes(modelState.draft.default_size)) modelState.draft.default_size = list[0];
+  renderChips();
+});
+els.fQualities.addEventListener('click', (event) => {
+  const btn = event.target.closest('button[data-quality]');
+  if (!btn || !modelState.draft) return;
+  const value = btn.dataset.quality;
+  const list = modelState.draft.qualities;
+  const at = list.indexOf(value);
+  if (at >= 0) { if (list.length > 1) list.splice(at, 1); }
+  else list.push(value);
+  renderChips();
+});
+els.fAddSize.addEventListener('click', () => {
+  const value = (prompt('输入自定义尺寸，例如 1536x2048') || '').trim();
+  if (!value || !modelState.draft) return;
+  if (!modelState.draft.sizes.includes(value)) modelState.draft.sizes.push(value);
+  renderChips();
+});
+els.fAddQuality.addEventListener('click', () => {
+  const value = (prompt('输入自定义质量档，例如 medium') || '').trim();
+  if (!value || !modelState.draft) return;
+  if (!modelState.draft.qualities.includes(value)) modelState.draft.qualities.push(value);
+  renderChips();
+});
+els.fDefaultSize.addEventListener('change', () => {
+  if (modelState.draft) modelState.draft.default_size = els.fDefaultSize.value;
+});
+els.fResolutions.addEventListener('click', (event) => {
+  const btn = event.target.closest('button[data-res]');
+  if (!btn || !modelState.draft) return;
+  const value = btn.dataset.res;
+  const list = modelState.draft.resolutions;
+  const at = list.indexOf(value);
+  if (at >= 0) { if (list.length > 1) list.splice(at, 1); }
+  else list.push(value);
+  if (!list.includes(modelState.draft.default_resolution)) modelState.draft.default_resolution = list[0];
+  renderChips();
+});
+els.fRatios.addEventListener('click', (event) => {
+  const btn = event.target.closest('button[data-ratio]');
+  if (!btn || !modelState.draft) return;
+  const value = btn.dataset.ratio;
+  const list = modelState.draft.ratios;
+  const at = list.indexOf(value);
+  if (at >= 0) { if (list.length > 1) list.splice(at, 1); }
+  else list.push(value);
+  renderChips();
+});
+els.fAddResolution.addEventListener('click', () => {
+  const value = (prompt('输入自定义分辨率，例如 4k') || '').trim();
+  if (!value || !modelState.draft) return;
+  if (!modelState.draft.resolutions.includes(value)) modelState.draft.resolutions.push(value);
+  renderChips();
+});
+els.fAddRatio.addEventListener('click', () => {
+  const value = (prompt('输入自定义画幅，例如 2:1') || '').trim();
+  if (!value || !modelState.draft) return;
+  if (!modelState.draft.ratios.includes(value)) modelState.draft.ratios.push(value);
+  renderChips();
+});
+els.fDefaultResolution.addEventListener('change', () => {
+  if (modelState.draft) modelState.draft.default_resolution = els.fDefaultResolution.value;
+});
+els.fDurations.addEventListener('click', (event) => {
+  const btn = event.target.closest('button[data-duration]');
+  if (!btn || !modelState.draft) return;
+  const value = Math.max(1, Math.min(parseInt(btn.dataset.duration, 10) || 15, 3600));
+  const list = modelState.draft.durations;
+  const at = list.indexOf(value);
+  if (at >= 0) { if (list.length > 1) list.splice(at, 1); }
+  else list.push(value);
+  list.sort((a, b) => a - b);
+  if (!list.includes(Number(modelState.draft.duration))) modelState.draft.duration = list[0];
+  renderChips();
+});
+els.fAddDuration.addEventListener('click', () => {
+  const raw = parseInt(prompt('输入自定义时长（秒），例如 8') || '', 10);
+  if (!raw || !modelState.draft) return;
+  const value = Math.max(1, Math.min(raw, 3600));
+  if (!modelState.draft.durations.includes(value)) modelState.draft.durations.push(value);
+  modelState.draft.durations.sort((a, b) => a - b);
+  renderChips();
+});
+els.fDefaultDuration.addEventListener('change', () => {
+  if (modelState.draft) modelState.draft.duration = parseInt(els.fDefaultDuration.value, 10) || modelState.draft.durations[0];
+});
+els.modelSaveBtn.addEventListener('click', async () => {
+  const draft = modelState.draft;
+  if (!draft) return;
+  draft.model = els.fModel.value.trim();
+  draft.display_name = els.fDisplay.value.trim();
+  draft.adapter = els.fAdapter.value;
+  draft.durations = (Array.isArray(draft.durations) ? draft.durations : [])
+    .map((value) => Math.max(1, Math.min(parseInt(value, 10) || 15, 3600)));
+  draft.durations = [...new Set(draft.durations)].sort((a, b) => a - b);
+  if (!draft.durations.length) draft.durations = [15];
+  draft.duration = draft.durations.includes(Number(draft.duration)) ? Number(draft.duration) : draft.durations[0];
+  draft.reference_limit = Math.max(0, Math.min(parseInt(els.fRefLimit.value, 10) || 0, 20));
+  draft.max_images = Math.max(1, Math.min(parseInt(els.fMaxImages.value, 10) || 1, 16));
+  draft.default_size = (draft.sizes || []).includes(draft.default_size)
+    ? draft.default_size
+    : ((draft.sizes || [])[0] || '');
+  draft.note = els.fNote.value.trim();
+  if (!draft.model) { toast('请填写模型名'); return; }
+  if (draft.kind === 'image') {
+    if (!draft.sizes || !draft.sizes.length) { toast('图片模型至少要有一个可用尺寸'); return; }
+    if (!draft.default_size) draft.default_size = draft.sizes[0];
+    if (!draft.qualities || !draft.qualities.length) draft.qualities = ['auto'];
+  }
+  const duplicate = modelState.list.some((item, i) => item.model === draft.model && i !== modelState.index);
+  if (duplicate) { toast('模型名重复：' + draft.model); return; }
+  if (modelState.index >= 0) modelState.list[modelState.index] = draft;
+  else modelState.list.push(draft);
+  const ok = await persistModels(modelState.index >= 0 ? '已更新' : '已新增');
+  if (ok) closeModelEditor();
+});
+
+/* ---------- 登录 ---------- */
+async function fetchMe() {
+  try {
+    const res = await fetch(ME_API, { headers: authHeaders() });
+    if (!res.ok) return null;
+    const data = (await res.json()).data;
+    if (!data || !data.username) return null;
+    localStorage.setItem(USER_KEY, JSON.stringify(data));
+    return data;
+  } catch (err) {
+    return currentUser(); // 网络异常时退回本地缓存，不强行登出
+  }
+}
+
+async function enterConsole() {
+  hideLogin();
+  setWho();
+  applyRole();
+  setConn('已连接', 'on');
+  await refreshView();
+}
+
+async function refreshView() {
+  if (state.view === 'users') { await renderAccountView(); return; }
+  if (!isAdmin()) { setView('users'); return; }
+  if (state.view === 'models') { if (!state.models) await loadModels(); return; }
+  await load();
+}
+
+async function doLogin(options) {
+  const auto = !!(options && options.auto);
+  const username = els.lgUser.value.trim();
+  const password = els.lgPass.value;
+  if (!username || !password) { els.lgErr.textContent = '请输入账号和密码'; return; }
+  els.lgErr.textContent = '';
+  els.lgSubmit.disabled = true;
+  try {
+    const res = await fetch(LOGIN_API, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username, password }),
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok || !body.success) {
+      // 自动登录失败就丢掉记住的凭据，避免每次打开都重试同一组错误密码
+      if (auto) { clearRemembered(); els.lgRemember.checked = false; }
+      els.lgErr.textContent = body.message || '登录失败，请重试';
+      return;
+    }
+    if (els.lgRemember.checked) localStorage.setItem(REMEMBER_KEY, JSON.stringify({ username, password }));
+    else clearRemembered();
+    localStorage.setItem(SESSION_KEY, body.data.token);
+    localStorage.setItem(USER_KEY, JSON.stringify(body.data));
+    els.lgPass.value = '';
+    state.models = null;
+    await enterConsole();
+  } catch (err) {
+    if (auto) { clearRemembered(); els.lgRemember.checked = false; }
+    els.lgErr.textContent = '登录失败：' + (err.message || err);
+  } finally {
+    els.lgSubmit.disabled = false;
+  }
+}
+
+async function doLogout() {
+  try {
+    await fetch(LOGOUT_API, { method: 'POST', headers: writeHeaders(true), body: '{}' });
+  } catch (err) { /* 服务端不可达时，本地清掉即可 */ }
+  localStorage.removeItem(SESSION_KEY);
+  localStorage.removeItem(USER_KEY);
+  localStorage.removeItem(TOKEN_KEY);
+  localStorage.removeItem(ADMIN_KEY);
+  clearRemembered();
+  els.adminToken.value = '';
+  els.lgUser.value = '';
+  els.lgPass.value = '';
+  els.lgRemember.checked = false;
+  state.records = []; state.models = null; state.users = [];
+  state.userQuery = ''; state.drawerUser = '';
+  els.usersSearch.value = '';
+  els.userDrawer.hidden = true;
+  els.cards.innerHTML = ''; els.modelRows.innerHTML = ''; els.usersBody.innerHTML = '';
+  els.empty.hidden = true; els.loading.hidden = true;
+  setConn('未连接');
+  showLogin('');
+}
+
+/* ---------- 用户管理（只读镜像站点账号） ---------- */
+const MY_TOKENS_API = '/api/plugin/my-tokens';
+// 大语言模型配置：账号信息仍是只读，只有这一块能改（登录后由客户端自动取用）
+const LLM_API = '/api/plugin/llm-credential';
+// 该账号在站点上的密钥清单（只回名称 / 分组 / 尾号，用于「选一把密钥」）
+const LLM_TOKENS_API = '/api/plugin/user-tokens';
+
+function maskToken(value) {
+  const text = String(value || '');
+  if (text.length <= 14) return text;
+  return text.slice(0, 6) + '…' + text.slice(-4);
+}
+
+function userSkeletonCards(count) {
+  let out = '';
+  for (let i = 0; i < count; i += 1) {
+    out += '<div class="rc rc-skel"><span></span><span></span><span></span></div>';
+  }
+  return out;
+}
+
+function userSearchBlob(u) {
+  const role = u.role === 'admin' ? '管理员' : '普通用户';
+  return `${u.username || ''} ${u.display_name || ''} ${u.group || ''} ${role}`.toLowerCase();
+}
+
+function userCardHtml(u) {
+  const admin = u.role === 'admin';
+  const onSite = u.on_site !== false;
+  const disabled = !onSite || u.status !== 1;
+  const llm = u.llm || {};
+  const statusText = onSite ? (u.status_text || '—') : '站点上已不存在';
+  const token = String(u.access_token || '');
+  const initial = (u.username || '?').trim().charAt(0).toUpperCase() || '?';
+  const tokenRow = token
+    ? `<span class="val" title="点右侧「复制」拿完整 Token">${esc(maskToken(token))}</span>` +
+      `<button type="button" data-copy="${esc(token)}" title="复制完整用户 Token">复制</button>`
+    : '<span class="val off">未生成</span><span></span>';
+  const llmTag = llm.configured
+    ? `<span class="tag" title="大语言模型：${esc(llm.model || '')}">模型 ${esc(llm.model || '—')}</span>`
+    : '<span class="tag off">未配模型</span>';
+  return `<article class="rc" data-user="${esc(u.username)}" tabindex="0" aria-label="账号 ${esc(u.username)} 详情">
+    <div class="rc-head">
+      <span class="rc-avatar" aria-hidden="true">${esc(initial)}</span>
+      <span class="rc-title">
+        <span class="rc-name" title="${esc(u.username)}">${esc(u.username)}</span>
+        <span class="rc-sub">${admin ? '管理员' : '普通用户'} · <span class="dot ${disabled ? 'err' : 'ok'}">${esc(statusText)}</span></span>
+      </span>
+      <span class="rc-keys">${u.token_count ? esc(u.token_count) + ' 把密钥' : '无密钥'}</span>
+    </div>
+    <div class="rc-row"><span class="lbl">用户 Token</span>${tokenRow}</div>
+    <div class="rc-foot">
+      <span class="muted">名称 ${esc(u.display_name || '—')}</span>
+      <span class="spacer"></span>
+      ${llmTag}
+      <button type="button" class="go" data-uact="detail">详情</button>
+      <button type="button" class="quiet" data-uact="remove" title="从名单里移除">移除</button>
+    </div>
+  </article>`;
+}
+
+function renderUsers() {
+  const all = state.users;
+  const needle = (state.userQuery || '').trim().toLowerCase();
+  const rows = needle
+    ? all.filter((u) => userSearchBlob(u).includes(needle))
+    : all;
+  const configured = all.filter((u) => u.llm && u.llm.configured).length;
+  const siteHint = state.siteOk ? '' : ' · 站点信息读取失败';
+  els.usersState.textContent = (needle
+    ? `匹配 ${rows.length} / 名单 ${all.length} 个`
+    : `名单 ${all.length} 个 · 已配置 ${configured}`) + siteHint;
+  if (!all.length) {
+    els.usersBody.innerHTML = '';
+    els.usersEmpty.hidden = false;
+    els.usersEmpty.innerHTML =
+      '<strong>还没有添加账号</strong>点上方「＋ 添加账号」，从 apihk 站点把人加进来，再配密钥与模型。';
+    return;
+  }
+  if (!rows.length) {
+    els.usersBody.innerHTML = '';
+    els.usersEmpty.hidden = false;
+    els.usersEmpty.innerHTML = '<strong>没有匹配的账号</strong>换个关键词，或清空搜索框。';
+    return;
+  }
+  els.usersEmpty.hidden = true;
+  els.usersBody.innerHTML = rows.map(userCardHtml).join('');
+}
+
+async function loadUsers() {
+  els.usersState.textContent = '加载中…';
+  els.usersEmpty.hidden = true;
+  els.usersBody.innerHTML = userSkeletonCards(6);
+  try {
+    const res = await fetch(ACCOUNTS_API, { headers: authHeaders() });
+    if (res.status === 401) { handleUnauthorized(); throw new Error('登录已失效，请重新登录'); }
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({}));
+      throw new Error(body.message || ('HTTP ' + res.status));
+    }
+    const data = (await res.json()).data || {};
+    state.users = data.accounts || [];
+    state.siteOk = data.site_ok !== false;
+    renderUsers();
+  } catch (err) {
+    els.usersBody.innerHTML = '';
+    els.usersEmpty.hidden = false;
+    els.usersEmpty.innerHTML = `<strong>加载失败</strong>${esc(err.message || err)}`;
+    els.usersState.textContent = '加载失败';
+  }
+}
+
+/* ---------- 用户管理：添加账号（从站点选人，加了才归我们管） ---------- */
+function siteUserRowHtml(u) {
+  const sub = [
+    u.role === 'admin' ? '管理员' : '普通用户',
+    u.group || '',
+    u.token_count ? u.token_count + ' 把密钥' : '无密钥',
+  ].filter(Boolean).join(' · ');
+  const right = u.managed
+    ? '<span class="sub">已添加</span>'
+    : `<button type="button" class="primary" data-add-user="${esc(u.username)}">添加</button>`;
+  return `<div class="adduser-row${u.managed ? ' added' : ''}">
+    <span class="name">${esc(u.username)}</span>
+    <span class="sub">${esc(sub)}</span>
+    <span class="spacer"></span>
+    ${right}
+  </div>`;
+}
+
+function renderSiteUsers() {
+  const users = state.siteUsers || [];
+  if (!users.length) {
+    els.addUserList.innerHTML =
+      `<div class="adduser-empty">${state.addQuery ? '没有搜到匹配的账号' : '输入账号或名称后点「搜索」'}</div>`;
+    return;
+  }
+  els.addUserList.innerHTML = users.map(siteUserRowHtml).join('');
+}
+
+async function searchSiteUsers(keyword) {
+  state.addQuery = String(keyword || '').trim();
+  els.addUserList.innerHTML = '<div class="adduser-empty">搜索中…</div>';
+  try {
+    const res = await fetch(`${SITE_USERS_API}?q=${encodeURIComponent(state.addQuery)}`, {
+      headers: authHeaders(),
+    });
+    if (res.status === 401) { handleUnauthorized(); throw new Error('登录已失效，请重新登录'); }
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({}));
+      throw new Error(body.message || ('HTTP ' + res.status));
+    }
+    state.siteUsers = ((await res.json()).data || {}).users || [];
+    renderSiteUsers();
+  } catch (err) {
+    state.siteUsers = [];
+    els.addUserList.innerHTML = `<div class="adduser-empty">加载失败：${esc(err.message || err)}</div>`;
+  }
+}
+
+function openAddUser() {
+  els.addUserModal.hidden = false;
+  els.addUserSearch.value = '';
+  state.addQuery = '';
+  state.siteUsers = [];
+  renderSiteUsers();
+  els.addUserSearch.focus();
+  searchSiteUsers('');
+}
+
+function closeAddUser() {
+  els.addUserModal.hidden = true;
+}
+
+async function addSiteUser(username) {
+  try {
+    const res = await fetch(ACCOUNTS_API, {
+      method: 'POST',
+      headers: Object.assign({ 'Content-Type': 'application/json' }, authHeaders()),
+      body: JSON.stringify({ user: username, action: 'add' }),
+    });
+    if (res.status === 401) { handleUnauthorized(); throw new Error('登录已失效，请重新登录'); }
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok || body.success === false) throw new Error(body.message || ('HTTP ' + res.status));
+    toast(body.message || '已添加');
+    state.siteUsers = state.siteUsers.map((u) =>
+      (u.username === username ? Object.assign({}, u, { managed: true }) : u));
+    renderSiteUsers();
+    await loadUsers();
+  } catch (err) {
+    toast('添加失败：' + (err.message || err));
+  }
+}
+
+async function removeAccount(username) {
+  if (!window.confirm(`把 ${username} 移出名单？该账号的大语言模型配置会一起删掉。`)) return;
+  try {
+    const res = await fetch(ACCOUNTS_API, {
+      method: 'POST',
+      headers: Object.assign({ 'Content-Type': 'application/json' }, authHeaders()),
+      body: JSON.stringify({ user: username, action: 'remove' }),
+    });
+    if (res.status === 401) { handleUnauthorized(); throw new Error('登录已失效，请重新登录'); }
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok || body.success === false) throw new Error(body.message || ('HTTP ' + res.status));
+    toast(body.message || '已移除');
+    loadUsers();
+  } catch (err) {
+    toast('移除失败：' + (err.message || err));
+  }
+}
+
+/* ---------- 账号详情抽屉 ---------- */
+function drawerRow(label, value, copyable) {
+  const text = String(value == null ? '' : value);
+  const empty = text === '' ? ' empty' : '';
+  const action = copyable && text
+    ? `<button type="button" class="quiet" data-copy="${esc(text)}">复制</button>`
+    : '<span></span>';
+  return `<div class="tok-row"><label>${esc(label)}</label>` +
+    `<div class="val${empty}">${esc(text || '—')}</div>${action}</div>`;
+}
+
+function openUserDrawer(username) {
+  const u = state.users.find((x) => x.username === username);
+  if (!u) return;
+  state.drawerUser = username;
+  els.drawerUser.textContent = u.username;
+  els.drawerBody.innerHTML =
+    '<div class="tok-list">' +
+      drawerRow('账号', u.username, true) +
+      drawerRow('名称', u.display_name) +
+      drawerRow('角色', u.role === 'admin' ? '管理员' : '普通用户') +
+      drawerRow('状态', u.status_text) +
+      drawerRow('分组', u.group) +
+      drawerRow('额度', u.quota) +
+      drawerRow('用户 Token', u.access_token, true) +
+    '</div>' +
+    llmSectionHtml(u.username);
+  els.userDrawer.hidden = false;
+  els.drawerClose.focus();
+  loadUserLlm(u.username);
+}
+
+function closeUserDrawer() {
+  const name = state.drawerUser;
+  els.userDrawer.hidden = true;
+  state.drawerUser = '';
+  if (!name) return;
+  const cards = [...els.usersBody.querySelectorAll('article[data-user]')];
+  const card = cards.find((el) => el.dataset.user === name);
+  if (card) card.focus();
+}
+
+/* ---------- 账号详情：大语言模型（唯一可写的一块） ---------- */
+function llmSectionHtml(username) {
+  return `<section class="drawer-sec" data-llm-user="${esc(username)}">
+    <h3>大语言模型</h3>
+    <div class="llm-form">
+      <div class="llm-field"><label>密钥</label>
+        <select data-llm="token_id" disabled><option value="">加载中…</option></select></div>
+      <div class="llm-field"><label>模型</label>
+        <input type="text" data-llm="model" autocomplete="off" spellcheck="false" placeholder="加载中…" disabled></div>
+      <div class="llm-field"><label>地址</label>
+        <input type="text" data-llm="base_url" readonly value="加载中…"></div>
+    </div>
+    <div class="llm-actions">
+      <button type="button" data-llm-save disabled>保存</button>
+      <button type="button" class="quiet" data-llm-clear hidden>清除</button>
+      <span class="msg" data-llm-msg></span>
+    </div>
+    <p class="llm-hint">密钥从该账号在站点上的密钥里选；地址由服务端固定下发。客户端启动并登录后自动套用这把密钥与模型。</p>
+  </section>`;
+}
+
+function llmSection() {
+  return els.drawerBody.querySelector('.drawer-sec[data-llm-user]');
+}
+
+function renderLlmTokenOptions(select, tokens, selectedId) {
+  const selected = Number(selectedId || 0);
+  const known = tokens.some((t) => Number(t.id) === selected);
+  const keepStale = selected > 0 && !known;
+  const opts = [];
+  if (keepStale) {
+    opts.push(`<option value="${selected}" selected>（原密钥已失效 id=${selected}）</option>`);
+  }
+  if (!tokens.length) {
+    opts.push('<option value="">该账号在站点上还没有启用的密钥</option>');
+  } else {
+    if (!keepStale) opts.push('<option value="">（未选择）</option>');
+    for (const t of tokens) {
+      const label = [
+        t.name || ('密钥 ' + t.id),
+        t.group ? '· ' + t.group : '',
+        t.key_masked ? '· ' + t.key_masked : '',
+        t.expired ? '（已过期）' : '',
+      ].filter(Boolean).join(' ');
+      const sel = !keepStale && Number(t.id) === selected ? ' selected' : '';
+      opts.push(`<option value="${t.id}"${t.expired ? ' disabled' : ''}${sel}>${esc(label)}</option>`);
+    }
+  }
+  select.innerHTML = opts.join('');
+}
+
+async function loadUserLlm(username) {
+  const section = llmSection();
+  if (!section) return;
+  const tokenSelect = section.querySelector('[data-llm="token_id"]');
+  const modelInput = section.querySelector('[data-llm="model"]');
+  const urlInput = section.querySelector('[data-llm="base_url"]');
+  const saveBtn = section.querySelector('[data-llm-save]');
+  const clearBtn = section.querySelector('[data-llm-clear]');
+  const msg = section.querySelector('[data-llm-msg]');
+  try {
+    // 读接口只认查看口令或管理员会话，所以这里跟列表接口用同一套头
+    const headers = authHeaders();
+    const res = await Promise.all([
+      fetch(`${LLM_API}?user=${encodeURIComponent(username)}`, { headers }),
+      fetch(`${LLM_TOKENS_API}?user=${encodeURIComponent(username)}`, { headers }),
+    ]);
+    const [credRes, tokenRes] = res;
+    if (credRes.status === 401 || tokenRes.status === 401) {
+      handleUnauthorized();
+      throw new Error('登录已失效，请重新登录');
+    }
+    for (const one of res) {
+      if (!one.ok) {
+        const body = await one.json().catch(() => ({}));
+        throw new Error(body.message || ('HTTP ' + one.status));
+      }
+    }
+    const cred = (await credRes.json()).data || {};
+    const tokens = ((await tokenRes.json()).data || {}).tokens || [];
+    renderLlmTokenOptions(tokenSelect, tokens, cred.token_id);
+    modelInput.value = cred.model || '';
+    urlInput.value = cred.base_url || '（服务端未配置）';
+    tokenSelect.disabled = false;
+    modelInput.disabled = false;
+    saveBtn.disabled = false;
+    clearBtn.hidden = !cred.configured;
+    msg.textContent = cred.configured ? '已配置' : '未配置';
+    msg.className = 'msg';
+  } catch (err) {
+    tokenSelect.innerHTML = '<option value="">加载失败</option>';
+    modelInput.placeholder = '加载失败';
+    urlInput.value = '—';
+    msg.textContent = err.message || String(err);
+    msg.className = 'msg err';
+  }
+}
+
+async function saveUserLlm(username, forceClear) {
+  const section = llmSection();
+  if (!section) return;
+  const tokenSelect = section.querySelector('[data-llm="token_id"]');
+  const modelInput = section.querySelector('[data-llm="model"]');
+  const saveBtn = section.querySelector('[data-llm-save]');
+  const clearBtn = section.querySelector('[data-llm-clear]');
+  const msg = section.querySelector('[data-llm-msg]');
+  const tokenId = forceClear ? '' : tokenSelect.value;
+  const model = forceClear ? '' : modelInput.value.trim();
+  // 两个都空 = 清除配置；只填一半就别提交，免得存成半套
+  if (!forceClear && !tokenId && model) {
+    msg.textContent = '请先选一把密钥';
+    msg.className = 'msg err';
+    return;
+  }
+  if (!forceClear && tokenId && !model) {
+    msg.textContent = '请填写模型';
+    msg.className = 'msg err';
+    return;
+  }
+  saveBtn.disabled = true;
+  msg.textContent = '保存中…';
+  msg.className = 'msg';
+  try {
+    const res = await fetch(LLM_API, {
+      method: 'POST',
+      headers: Object.assign({ 'Content-Type': 'application/json' }, authHeaders()),
+      body: JSON.stringify({
+        user: username,
+        token_id: tokenId,
+        model: model,
+      }),
+    });
+    if (res.status === 401) { handleUnauthorized(); throw new Error('登录已失效，请重新登录'); }
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok || body.success === false) throw new Error(body.message || ('HTTP ' + res.status));
+    const data = body.data || {};
+    clearBtn.hidden = !data.configured;
+    if (!data.configured) {
+      modelInput.value = '';
+      if ([...tokenSelect.options].some((opt) => opt.value === '')) tokenSelect.value = '';
+    }
+    msg.textContent = body.message || '已保存';
+    msg.className = 'msg ok';
+    toast(body.message || '已保存');
+    const row = state.users.find((x) => x.username === username);
+    if (row) {
+      row.llm = { configured: !!data.configured, model: data.model || '' };
+      renderUsers();
+    }
+  } catch (err) {
+    msg.textContent = err.message || String(err);
+    msg.className = 'msg err';
+  } finally {
+    saveBtn.disabled = false;
+  }
+}
+
+function renderMyTokens(profile, tokens) {
+  const row = (label, value) => {
+    const text = String(value == null ? '' : value);
+    return `<div class="tok-row"><label>${esc(label)}</label>` +
+      `<div class="val${text ? '' : ' empty'}">${esc(text || '—')}</div>` +
+      (text ? `<button type="button" class="quiet" data-copy="${esc(text)}">复制</button>` : '<span></span>') +
+      `</div>`;
+  };
+  const keys = tokens.length
+    ? tokens.map((t) => row(t.name || ('密钥 ' + t.id), t.key)).join('')
+    : '<div class="muted" style="grid-column:1/-1">该账号在站点上还没有启用的 API 密钥。</div>';
+  els.selfTokenList.innerHTML =
+    row('账号', profile.username) + row('分组', profile.group) +
+    row('用户 Token', profile.access_token) +
+    '<div style="grid-column:1/-1;border-top:1px solid var(--line);margin:2px 0"></div>' + keys;
+}
+
+async function renderMyTokensView() {
+  let profile = currentUser() || {};
+  let tokens = [];
+  try {
+    const [meRes, tokenRes] = await Promise.all([
+      fetch(ME_API, { headers: authHeaders() }),
+      fetch(MY_TOKENS_API, { headers: authHeaders() }),
+    ]);
+    if (meRes.status === 401 || tokenRes.status === 401) { handleUnauthorized(); return; }
+    if (meRes.ok) {
+      profile = (await meRes.json()).data || profile;
+      localStorage.setItem(USER_KEY, JSON.stringify(profile));
+    }
+    if (tokenRes.ok) tokens = ((await tokenRes.json()).data || {}).tokens || [];
+  } catch (err) { /* 离线时退回本地缓存 */ }
+  renderMyTokens(profile, tokens);
+}
+
+function renderAccountView() {
+  if (!hasAuth()) { showLogin(''); return Promise.resolve(); }
+  if (isAdmin()) {
+    els.usersToolbar.hidden = false;
+    els.usersTableWrap.hidden = false;
+    els.usersNote.hidden = false;
+    els.selfTokens.hidden = true;
+    return loadUsers();
+  }
+  els.usersToolbar.hidden = true;
+  els.usersTableWrap.hidden = true;
+  els.usersNote.hidden = true;
+  els.usersEmpty.hidden = true;
+  els.selfTokens.hidden = false;
+  return renderMyTokensView();
+}
+
+els.loginForm.addEventListener('submit', (event) => { event.preventDefault(); doLogin(); });
+els.lgUser.addEventListener('keydown', (event) => { if (event.key === 'Enter') { event.preventDefault(); els.lgPass.focus(); } });
+els.logout.addEventListener('click', doLogout);
+els.usersReload.addEventListener('click', () => loadUsers());
+els.usersAdd.addEventListener('click', openAddUser);
+els.addUserClose.addEventListener('click', closeAddUser);
+els.addUserSearchBtn.addEventListener('click', () => searchSiteUsers(els.addUserSearch.value));
+els.addUserSearch.addEventListener('keydown', (event) => {
+  if (event.key !== 'Enter') return;
+  event.preventDefault();
+  searchSiteUsers(els.addUserSearch.value);
+});
+els.addUserSearch.addEventListener('input', debounce(() => searchSiteUsers(els.addUserSearch.value), 320));
+els.addUserModal.addEventListener('click', (event) => {
+  if (event.target.dataset && event.target.dataset.adduserClose !== undefined) { closeAddUser(); return; }
+  const btn = event.target.closest('button[data-add-user]');
+  if (btn) addSiteUser(btn.dataset.addUser);
+});
+els.usersSearch.addEventListener('input', debounce(() => {
+  state.userQuery = els.usersSearch.value;
+  renderUsers();
+}, 180));
+els.usersBody.addEventListener('click', (event) => {
+  const removeBtn = event.target.closest('button[data-uact="remove"]');
+  if (removeBtn) {
+    const card = removeBtn.closest('article[data-user]');
+    if (card) removeAccount(card.dataset.user);
+    return;
+  }
+  const copyBtn = event.target.closest('button[data-copy]');
+  if (copyBtn) {
+    copyText(copyBtn.dataset.copy).then((ok) => toast(ok ? '已复制' : '复制失败'));
+    return;
+  }
+  const card = event.target.closest('article[data-user]');
+  if (card) openUserDrawer(card.dataset.user);
+});
+els.usersBody.addEventListener('keydown', (event) => {
+  if (event.key !== 'Enter' && event.key !== ' ') return;
+  const card = event.target.closest('article[data-user]');
+  if (!card || event.target.closest('button')) return;
+  event.preventDefault();
+  openUserDrawer(card.dataset.user);
+});
+els.drawerClose.addEventListener('click', closeUserDrawer);
+els.userDrawer.addEventListener('click', (event) => {
+  if (event.target.dataset && event.target.dataset.drawerClose !== undefined) { closeUserDrawer(); return; }
+  const saveBtn = event.target.closest('button[data-llm-save]');
+  if (saveBtn) {
+    const section = saveBtn.closest('.drawer-sec[data-llm-user]');
+    if (section) saveUserLlm(section.dataset.llmUser);
+    return;
+  }
+  const clearBtn = event.target.closest('button[data-llm-clear]');
+  if (clearBtn) {
+    const section = clearBtn.closest('.drawer-sec[data-llm-user]');
+    if (section && window.confirm(`清除账号 ${section.dataset.llmUser} 的大语言模型配置？客户端将不再自动套用。`)) {
+      saveUserLlm(section.dataset.llmUser, true);
+    }
+    return;
+  }
+  const btn = event.target.closest('button[data-copy]');
+  if (btn) copyText(btn.dataset.copy).then((ok) => toast(ok ? '已复制' : '复制失败'));
+});
+els.selfTokenList.addEventListener('click', (event) => {
+  const btn = event.target.closest('button[data-copy]');
+  if (!btn) return;
+  copyText(btn.dataset.copy).then((ok) => toast(ok ? '已复制' : '复制失败'));
+});
+document.addEventListener('keydown', (event) => {
+  if (event.key !== 'Escape') return;
+  if (!els.addUserModal.hidden) { closeAddUser(); return; }
+  if (!els.userDrawer.hidden) closeUserDrawer();
+});
+
+/* ---------- 启动 ---------- */
+(async function init() {
+  if (localStorage.getItem(ADMIN_KEY)) els.adminToken.value = localStorage.getItem(ADMIN_KEY);
+  await loadDays([]);
+  if (session()) {
+    setConn('连接中…');
+    const me = await fetchMe();
+    if (me) { await enterConsole(); return; }
+    localStorage.removeItem(SESSION_KEY);
+    localStorage.removeItem(USER_KEY);
+  }
+  if (token()) { setConn('连接中…'); await enterConsole(); return; }
+  els.cards.innerHTML = '';
+  els.empty.hidden = true;
+  showLogin('');
+  // 勾过「记住账号」就直接预填并自动登录一次
+  if (applyRemembered()) await doLogin({ auto: true });
+})();
+</script>
+</body>
+</html>

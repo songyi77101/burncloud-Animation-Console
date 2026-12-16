@@ -1,0 +1,323 @@
+/**
+ * TypeTale Plugin SDK - 平台语义主题样式
+ * 在插件 HTML 中引入此文件即可获得与主应用一致的视觉语义。
+ *
+ * 规范：
+ * - 插件页面不要直接写死正文/背景主色
+ * - 优先使用这里定义的语义变量，例如 --text-primary / --bg-primary / --accent
+ * - 宿主可在运行时覆盖这些变量，以匹配平台主题
+ *
+ * 用法: <link rel="stylesheet" href="../../../plugin-sdk.css">
+ *   或: <link rel="stylesheet" href="PLUGIN_SDK_CSS">
+ *   （主应用会在加载时将 PLUGIN_SDK_CSS 替换为实际路径）
+ */
+
+/* ===== CSS 变量 ===== */
+:root {
+  color-scheme: dark;
+  --plugin-surface-0: #1a1a24;
+  --plugin-surface-1: #242733;
+  --plugin-surface-2: #2d303f;
+  --plugin-surface-3: #353846;
+  --plugin-input-bg: #282b38;
+  --plugin-hover-bg: #3a3d4e;
+  --plugin-border: #45485a;
+  --plugin-border-strong: #5a5d70;
+  --plugin-focus: #58a6ff;
+  --plugin-text-strong: #f3f4f6;
+  --plugin-text: #d5d8df;
+  --plugin-text-soft: #adb3c2;
+  --plugin-text-muted: #81889a;
+  --plugin-text-placeholder: rgba(213, 216, 223, 0.45);
+  --plugin-accent: #58a6ff;
+  --plugin-accent-hover: #79bbff;
+  --plugin-danger: #f87171;
+  --plugin-success: #4ade80;
+  --plugin-warning: #fbbf24;
+  --plugin-info: #60a5fa;
+  --plugin-radius-sm: 4px;
+  --plugin-radius-md: 6px;
+  --plugin-radius-lg: 10px;
+  --plugin-space-xs: 4px;
+  --plugin-space-sm: 8px;
+  --plugin-space-md: 12px;
+  --plugin-space-lg: 16px;
+  --plugin-bg: var(--plugin-surface-0);
+  --plugin-surface: var(--plugin-surface-1);
+  --plugin-surface-elevated: var(--plugin-surface-2);
+  --plugin-input: var(--plugin-input-bg);
+  --plugin-ring: var(--plugin-focus);
+  --bg-color: var(--plugin-surface-0);
+  --bg-primary: var(--plugin-surface-0);
+  --bg-secondary: var(--plugin-surface-2);
+  --bg-input: var(--plugin-input-bg);
+  --bg-hover: var(--plugin-hover-bg);
+  --border-color: var(--plugin-border);
+  --border-focus: var(--plugin-focus);
+  --text-color: var(--plugin-text);
+  --text-primary: var(--plugin-text);
+  --text-secondary: var(--plugin-text-soft);
+  --text-muted: var(--plugin-text-muted);
+  --text-placeholder: var(--plugin-text-placeholder);
+  --accent: var(--plugin-accent);
+  --accent-hover: var(--plugin-accent-hover);
+  --danger: var(--plugin-danger);
+  --success: var(--plugin-success);
+  --warning: var(--plugin-warning);
+  --info: var(--plugin-info);
+  --font-family: "Microsoft YaHei", "Segoe UI", system-ui, sans-serif;
+  --font-size: 12px;
+  --radius: var(--plugin-radius-md);
+  --radius-sm: var(--plugin-radius-sm);
+}
+
+/* ===== 基础重置 ===== */
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  padding: 12px;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  font-family: var(--font-family);
+  font-size: var(--font-size);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ===== 滚动条 ===== */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: #5a5d70; border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: #6a6d80; }
+
+/* ===== 排版 ===== */
+h1, h2, h3, h4 {
+  margin: 0 0 8px;
+  color: var(--plugin-text-strong);
+  font-weight: 600;
+}
+h3 { font-size: 13px; }
+h4 { font-size: 12px; }
+
+p {
+  margin: 0 0 8px;
+  color: var(--text-secondary);
+}
+
+a {
+  color: var(--accent);
+  text-decoration: none;
+}
+a:hover {
+  color: var(--accent-hover);
+  text-decoration: underline;
+}
+
+/* ===== 表单行 ===== */
+.form-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.form-label {
+  width: 84px;
+  min-width: 84px;
+  flex-shrink: 0;
+  text-align: right;
+  font-size: 12px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.form-control {
+  flex: 1;
+  min-width: 0;
+}
+
+/* ===== 输入框 ===== */
+input[type="text"],
+input[type="password"],
+input[type="number"],
+input[type="url"],
+textarea {
+  width: 100%;
+  padding: 6px 10px;
+  background: var(--bg-input);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  color: var(--text-primary);
+  font-family: var(--font-family);
+  font-size: var(--font-size);
+  outline: none;
+  transition: border-color 0.15s;
+}
+
+input:focus,
+textarea:focus {
+  border-color: var(--border-focus);
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: var(--text-placeholder);
+}
+
+textarea {
+  resize: vertical;
+  min-height: 60px;
+}
+
+/* ===== 下拉框 ===== */
+select {
+  width: 100%;
+  padding: 6px 10px;
+  background: var(--bg-input);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  color: var(--text-primary);
+  font-family: var(--font-family);
+  font-size: var(--font-size);
+  outline: none;
+  cursor: pointer;
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='2'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 8px center;
+  padding-right: 28px;
+}
+
+select:focus {
+  border-color: var(--border-focus);
+}
+
+select option {
+  background: #282b38;
+  color: var(--text-primary);
+}
+
+/* ===== 按钮 ===== */
+button, .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 16px;
+  background: linear-gradient(135deg, var(--plugin-surface-3) 0%, var(--plugin-surface-2) 100%);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius);
+  color: var(--text-secondary);
+  font-family: var(--font-family);
+  font-size: var(--font-size);
+  cursor: pointer;
+  transition: all 0.15s;
+  outline: none;
+}
+
+button:hover, .btn:hover {
+  background: linear-gradient(135deg, #40445a 0%, var(--plugin-surface-3) 100%);
+  border-color: var(--plugin-border-strong);
+  color: var(--plugin-text-strong);
+}
+
+button:active, .btn:active {
+  transform: scale(0.98);
+}
+
+.btn-primary {
+  background: linear-gradient(135deg, var(--accent) 0%, #3d8bfd 100%);
+  border-color: var(--accent);
+  color: #fff;
+}
+.btn-primary:hover {
+  background: linear-gradient(135deg, var(--accent-hover) 0%, #58a6ff 100%);
+  border-color: var(--accent-hover);
+  color: #fff;
+}
+
+.btn-danger {
+  background: linear-gradient(135deg, #4d2328 0%, #3b1b20 100%);
+  border-color: #7f3038;
+  color: #fecaca;
+}
+.btn-danger:hover {
+  background: linear-gradient(135deg, #652a31 0%, #4d2328 100%);
+  color: #fee2e2;
+}
+
+/* ===== 复选框 ===== */
+input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+/* ===== 卡片 ===== */
+.card {
+  background: linear-gradient(180deg, var(--plugin-surface-2) 0%, var(--plugin-input-bg) 100%);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius);
+  overflow: hidden;
+  margin-bottom: 10px;
+}
+
+.card-header {
+  padding: 8px 12px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.card-body {
+  padding: 10px 12px 12px;
+  border-top: 1px solid rgba(255,255,255,0.06);
+}
+
+/* ===== 提示文字 ===== */
+.hint {
+  font-size: 11px;
+  color: var(--text-muted);
+  margin-top: 4px;
+}
+
+.error {
+  color: var(--danger);
+}
+
+.success {
+  color: var(--success);
+}
+
+/* ===== 分割线 ===== */
+hr {
+  border: none;
+  border-top: 1px solid var(--border-color);
+  margin: 12px 0;
+}
+
+/* ===== 表格 ===== */
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+th, td {
+  padding: 6px 8px;
+  text-align: left;
+  border-bottom: 1px solid #3a3d4e;
+}
+th {
+  color: var(--text-muted);
+  font-weight: 500;
+  font-size: 11px;
+}
+tr:hover td {
+  background: rgba(255,255,255,0.03);
+}

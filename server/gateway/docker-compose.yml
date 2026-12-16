@@ -1,0 +1,50 @@
+services:
+  burncloud-upload:
+    build: .
+    image: burncloud-upload:local
+    container_name: burncloud-upload
+    restart: unless-stopped
+    working_dir: /app
+    environment:
+      NEWAPI_BASE: http://burncloud-apihk:3000
+      PUBLIC_BASE: https://apihk.burncloud.com
+      UPLOAD_DIR: /var/www/html
+      MAX_AGE_HOURS: "24"
+      MAX_UPLOAD_BYTES: "67108864"
+      RECORD_DIR: /records
+      RECORD_MAX_AGE_DAYS: "90"
+      RECORD_TOKEN: ${RECORD_TOKEN:?Set RECORD_TOKEN in the server .env file}
+      # 写操作（模型清单）用独立管理口令
+      ADMIN_TOKEN: ${ADMIN_TOKEN:?Set ADMIN_TOKEN in the server .env file}
+      MODEL_CONFIG_PATH: /data/models.json
+      # 控制台登录会话（账号本身只读复用站点库 users/tokens，本站不落地第二份账号）
+      SESSIONS_PATH: /data/sessions.json
+      SESSION_TTL_SECONDS: "43200"
+      # 客户端大语言模型配置（字字动画「基础设置」里那块）：地址固定，key / 模型每个用户一套
+      LLM_CONFIG_PATH: /data/llm_credentials.json
+      # 下发给客户端的固定 Base URL（带 /v1）；留空则客户端取不到配置、保持原样
+      LLM_BASE_URL: "https://apihk.burncloud.com/v1"
+      # 登录失败节流（按来源 IP，窗口内失败到上限就先挡）
+      LOGIN_MAX_FAILURES: "8"
+      LOGIN_FAILURE_WINDOW: "300"
+      # 只读数据库账号：模型管理要 abilities / channels，登录与用户管理还要 users / tokens
+      NEWAPI_DB_HOST: burncloud-apihk-mysql
+      NEWAPI_DB_PORT: "3306"
+      NEWAPI_DB_USER: plugin_ro
+      NEWAPI_DB_PASSWORD: ${NEWAPI_DB_PASSWORD:?Set NEWAPI_DB_PASSWORD in the server .env file}
+      NEWAPI_DB_NAME: new-api
+    volumes:
+      - /home/core/data/nginx/html:/var/www/html
+      - ./records:/records
+      - ./data:/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket;socket.create_connection(('127.0.0.1',8090),3).close()"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    networks:
+      - nginx-network
+
+networks:
+  nginx-network:
+    external: true

@@ -1,0 +1,27 @@
+# 运行时数据
+plugin/burncloud_seedance/logs/
+plugin/burncloud_seedance/config.json
+plugin/burncloud_seedance/.backup/
+plugin/burncloud_seedance/release/
+plugin/burncloud_image/logs/
+plugin/burncloud_image/config.json
+plugin/burncloud_image/.backup/
+plugin/burncloud_image/release/
+plugin/*/update_pending.json
+server/gateway/records/
+__pycache__/
+*.pyc
+
+# 构建产物
+dist/market/*.zip
+dist/*.zip
+dist/BurnCloud-Seedance-Plugin-*/
+dist/BurnCloud-Plugin-*/
+dist/archive/
+
+# 编辑器 / 系统
+.vs/
+.vscode/
+Thumbs.db
+desktop.ini
+.env
