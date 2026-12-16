@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>模型管理 · 设计稿</title>
+<style>
+  :root {
+    --bg: #fbfaf8; --panel: #fff; --panel-soft: #f5f3ef;
+    --ink: #1b1a18; --ink-2: #575450; --ink-3: #8a8681;
+    --line: #e7e3dc; --line-strong: #d6d1c7;
+    --accent: #10695a; --accent-soft: #e8f1ee;
+    --ok: #2f6b3a; --err: #a1362b; --warn: #8a6410;
+    --radius: 4px; --mono: "Cascadia Mono", Consolas, "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font: 13px/1.55 "Segoe UI", "Microsoft YaHei", system-ui, sans-serif; }
+  button, input, select, textarea { font: inherit; color: inherit; background: var(--panel);
+    border: 1px solid var(--line-strong); border-radius: var(--radius); padding: 5px 10px; }
+  button { cursor: pointer; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.quiet { background: transparent; border-color: transparent; color: var(--ink-2); }
+  .topbar { display: flex; align-items: center; gap: 14px; height: 52px; padding: 0 20px;
+    background: var(--panel); border-bottom: 1px solid var(--line); }
+  .brand-mark { width: 22px; height: 22px; display: grid; place-items: center; background: var(--accent);
+    color: #fff; border-radius: var(--radius); font-size: 12px; font-weight: 700; }
+  .brand { display: flex; align-items: center; gap: 9px; font-weight: 600; }
+  .switch { display: inline-flex; border: 1px solid var(--line-strong); border-radius: var(--radius); overflow: hidden; }
+  .switch span { padding: 4px 12px; font-size: 12px; color: var(--ink-2); }
+  .switch span.on { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 12px 20px;
+    background: var(--panel); border-bottom: 1px solid var(--line); }
+  .spacer { flex: 1 1 auto; }
+  main { padding: 16px 20px 40px; }
+  .hint { color: var(--ink-3); font-size: 12px; margin-bottom: 10px; }
+  table { width: 100%; border-collapse: collapse; background: var(--panel);
+    border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+  th { background: var(--panel-soft); text-align: left; font-size: 12px; color: var(--ink-2);
+    padding: 8px 12px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  td { padding: 9px 12px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  tr:last-child td { border-bottom: 0; }
+  .mono { font-family: var(--mono); font-size: 12px; }
+  .muted { color: var(--ink-3); }
+  .chips { display: flex; flex-wrap: wrap; gap: 4px; }
+  .chip { font-family: var(--mono); font-size: 11.5px; border: 1px solid var(--line); background: var(--panel-soft);
+    border-radius: 3px; padding: 0 6px; color: var(--ink-2); }
+  .chip.primary { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); font-weight: 600; }
+  .state { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; }
+  .state::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--ink-3); }
+  .state.on { color: var(--ok); } .state.on::before { background: var(--ok); }
+  .state.off { color: var(--ink-3); }
+  .row-actions { display: flex; gap: 4px; }
+  .row-actions button { padding: 2px 8px; font-size: 12px; }
+  .modal { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; padding: 24px;
+    background: rgba(27,26,24,.34); }
+  .modal[hidden] { display: none; }
+  .panel { width: 640px; max-width: 100%; max-height: 88vh; background: var(--panel);
+    border: 1px solid var(--line); border-radius: 6px; overflow: hidden; display: flex; flex-direction: column;
+    box-shadow: 0 18px 48px rgba(27,26,24,.2); }
+  .panel-head { display: flex; align-items: center; gap: 10px; padding: 13px 18px; border-bottom: 1px solid var(--line); }
+  .panel-head h2 { margin: 0; font-size: 14px; }
+  .panel-body { padding: 16px 18px; overflow: auto; display: grid; gap: 14px; }
+  .field { display: grid; grid-template-columns: 92px 1fr; gap: 10px; align-items: start; font-size: 12.5px; }
+  .field > label { color: var(--ink-3); padding-top: 5px; }
+  .field .ctrl { display: grid; gap: 6px; }
+  .field .note { color: var(--ink-3); font-size: 11.5px; }
+  .opt-list { display: flex; flex-wrap: wrap; gap: 6px; }
+  .opt { border: 1px solid var(--line-strong); border-radius: var(--radius); padding: 3px 9px; font-size: 12px;
+    background: var(--panel); color: var(--ink-2); }
+  .opt.on { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); font-weight: 600; }
+  .panel-foot { display: flex; gap: 8px; justify-content: flex-end; padding: 12px 18px;
+    border-top: 1px solid var(--line); background: var(--panel-soft); }
+  .tag { font-size: 11.5px; color: var(--warn); }
+  .ok-mark { font-size: 11px; color: var(--ok); border: 1px solid var(--ok); border-radius: 3px;
+    padding: 0 4px; margin-left: 4px; }
+</style>
+</head>
+<body>
+  <div class="topbar">
+    <span class="brand-mark">奔</span>
+    <span class="brand">奔云动画控制台</span>
+    <span class="switch"><span>生成记录</span><span class="on">模型管理</span></span>
+    <span class="spacer"></span>
+    <span class="muted" style="font-size:12px">设计稿 · 未接入后端</span>
+  </div>
+
+  <div class="toolbar">
+    <button class="primary" id="addBtn">＋ 新增模型</button>
+    <input type="search" placeholder="搜索模型名 / 备注" style="min-width:200px">
+    <select><option>全部状态</option><option>已启用</option><option>已停用</option></select>
+    <span class="spacer"></span>
+    <button class="quiet">导入 JSON</button>
+    <button class="quiet">导出 JSON</button>
+  </div>
+
+  <main>
+    <div class="hint">手动维护：模型名、适配器类型（插件共 4 种）、可用分辨率、默认分辨率、时长、画幅、渠道类型、参考图上限、备注。列表顺序即插件里的显示顺序。</div>
+    <table>
+      <thead>
+        <tr>
+          <th style="width:34px"></th>
+          <th style="width:180px">模型</th>
+          <th style="width:172px">适配器类型</th>
+          <th style="width:76px">状态</th>
+          <th style="width:170px">可用分辨率</th>
+          <th style="width:118px">时长 / 画幅</th>
+          <th style="width:150px">渠道类型</th>
+          <th style="width:64px">参考图</th>
+          <th>备注</th>
+          <th style="width:120px"></th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td class="muted" title="拖动排序">⠿</td>
+          <td><div class="mono">sp-sd-2.0-fast-720p</div><div class="muted" style="font-size:11.5px">Seedance 2.0 fast</div></td>
+          <td><div>OpenAI V1 视频接口<span class="ok-mark">已支持</span></div><div class="muted mono" style="font-size:11px">/v1/video/generations</div></td>
+          <td><span class="state on">已启用</span></td>
+          <td><div class="chips"><span class="chip primary">720p</span></div></td>
+          <td class="mono">15s · 16:9 / 9:16</td>
+          <td><div class="chips"><span class="chip">任务插件渠道</span></div></td>
+          <td class="mono">9</td>
+          <td class="muted">主力模型，固定 720p</td>
+          <td><div class="row-actions"><button class="quiet edit">编辑</button><button class="quiet">停用</button><button class="quiet">删除</button></div></td>
+        </tr>
+        <tr>
+          <td class="muted" title="拖动排序">⠿</td>
+          <td><div class="mono">grok-imagine-video-1.5</div><div class="muted" style="font-size:11.5px">xAI Grok Imagine</div></td>
+          <td><div>grok-imagine-video（xAI）<span class="ok-mark">已支持</span></div><div class="muted mono" style="font-size:11px">/v1/video/generations</div></td>
+          <td><span class="state on">已启用</span></td>
+          <td><div class="chips"><span class="chip">480p</span><span class="chip primary">720p</span><span class="chip">1080p</span></div></td>
+          <td class="mono">15s · 1:1 / 16:9 / 9:16</td>
+          <td><div class="chips"><span class="chip">任务插件渠道</span></div></td>
+          <td class="mono">4</td>
+          <td class="muted">走 grok-video 插件</td>
+          <td><div class="row-actions"><button class="quiet edit">编辑</button><button class="quiet">停用</button><button class="quiet">删除</button></div></td>
+        </tr>
+        <tr>
+          <td class="muted" title="拖动排序">⠿</td>
+          <td><div class="mono">MiniMax-H3</div><div class="muted" style="font-size:11.5px">MiniMax H3</div></td>
+          <td><div>MiniMax-H3<span class="ok-mark">已支持</span></div><div class="muted mono" style="font-size:11px">/v2/video_generation</div></td>
+          <td><span class="state on">已启用</span></td>
+          <td><div class="chips"><span class="chip primary">768P</span><span class="chip">1080P</span><span class="chip">2K</span></div></td>
+          <td class="mono">15s · adaptive / 16:9 / 9:16</td>
+          <td><div class="chips"><span class="chip">定制-MiniMax-H3</span><span class="chip">定制-腾讯云-H3</span></div></td>
+          <td class="mono">9</td>
+          <td class="muted">多模态参考，走 /v2 协议</td>
+          <td><div class="row-actions"><button class="quiet edit">编辑</button><button class="quiet">停用</button><button class="quiet">删除</button></div></td>
+        </tr>
+        <tr>
+          <td class="muted" title="拖动排序">⠿</td>
+          <td><div class="mono">MiniMax-H3-Flash</div><div class="muted" style="font-size:11.5px">MiniMax H3 Flash</div></td>
+          <td><div>MiniMax-H3<span class="ok-mark">已支持</span></div><div class="muted mono" style="font-size:11px">/v2/video_generation</div></td>
+          <td><span class="state off">已停用</span></td>
+          <td><div class="chips"><span class="chip primary">768P</span></div></td>
+          <td class="mono">15s · 16:9 / 9:16</td>
+          <td><div class="chips"><span class="chip">定制-MiniMax-H3</span></div></td>
+          <td class="mono">9</td>
+          <td class="muted">先不上架</td>
+          <td><div class="row-actions"><button class="quiet edit">编辑</button><button class="quiet">启用</button><button class="quiet">删除</button></div></td>
+        </tr>
+        <tr>
+          <td class="muted" title="拖动排序">⠿</td>
+          <td><div class="mono">doubao-sd-2.0</div><div class="muted" style="font-size:11.5px">Seedance 2.0（V3 原生）</div></td>
+          <td><div>Seedance V3 原生接口<span class="ok-mark">已支持</span></div><div class="muted mono" style="font-size:11px">/api/v3/contents/generations/tasks</div></td>
+          <td><span class="state on">已启用</span></td>
+          <td><div class="chips"><span class="chip primary">720p</span><span class="chip">1080p</span></div></td>
+          <td class="mono">15s · adaptive / 16:9 / 9:16</td>
+          <td><div class="chips"><span class="chip">定制-SD-通用</span></div></td>
+          <td class="mono">9</td>
+          <td class="muted">V3 原生，支持参考音频/视频</td>
+          <td><div class="row-actions"><button class="quiet edit">编辑</button><button class="quiet">停用</button><button class="quiet">删除</button></div></td>
+        </tr>
+      </tbody>
+    </table>
+  </main>
+
+  <div class="modal" id="modal" hidden>
+    <div class="panel" role="dialog" aria-modal="true" aria-label="编辑模型">
+      <div class="panel-head">
+        <h2 id="panelTitle">编辑模型</h2>
+        <span class="spacer"></span>
+        <button class="quiet" id="closeBtn" title="关闭">✕</button>
+      </div>
+      <div class="panel-body">
+        <div class="field">
+          <label>模型名 *</label>
+          <div class="ctrl">
+            <input id="modelName" value="MiniMax-H3" class="mono">
+            <span class="note">必须与站点上的模型 ID 完全一致（插件按这个值提交）</span>
+          </div>
+        </div>
+        <div class="field">
+          <label>显示名</label>
+          <div class="ctrl"><input value="MiniMax H3" placeholder="可选，仅用于插件下拉展示"></div>
+        </div>
+        <div class="field">
+          <label>状态</label>
+          <div class="ctrl"><div class="opt-list"><span class="opt on">启用</span><span class="opt">停用</span></div></div>
+        </div>
+        <div class="field">
+          <label>适配器类型 *</label>
+          <div class="ctrl">
+            <select id="adapterSelect">
+              <option>OpenAI V1 视频接口 — /v1/video/generations（seconds / resolution / ratio / image_urls[]）</option>
+              <option>Seedance V3 原生接口 — /api/v3/contents/generations/tasks（duration / ratio / resolution / content[]）</option>
+              <option>grok-imagine-video（xAI）— /v1/video/generations（aspect_ratio / image 或 reference_images[]）</option>
+              <option selected>MiniMax-H3 — /v2/video_generation（duration / resolution / ratio / content[]）</option>
+            </select>
+            <span class="note">插件已实现这 4 种请求模板，所以这里只有这 4 项；适配器决定参数名和提交/查询地址</span>
+          </div>
+        </div>
+        <div class="field">
+          <label>可用分辨率</label>
+          <div class="ctrl">
+            <div class="opt-list">
+              <span class="opt">480P</span><span class="opt">576	</span><span class="opt">720P</span>
+              <span class="opt on">768P</span><span class="opt">1080P</span><span class="opt">2K</span><span class="opt">＋ 自定义</span>
+            </div>
+            <span class="note">选中的会出现在插件的选择项里</span>
+          </div>
+        </div>
+        <div class="field">
+          <label>默认分辨率</label>
+          <div class="ctrl"><select><option>768P</option><option>1080P</option><option>2K</option></select></div>
+        </div>
+        <div class="field">
+          <label>时长</label>
+          <div class="ctrl">
+            <div class="opt-list">
+              <span class="opt on">固定 15 秒</span><span class="opt">可选 5 / 10 / 15</span><span class="opt">自定义范围</span>
+            </div>
+          </div>
+        </div>
+        <div class="field">
+          <label>画幅</label>
+          <div class="ctrl">
+            <div class="opt-list">
+              <span class="opt on">16:9</span><span class="opt on">9:16</span><span class="opt">1:1</span>
+              <span class="opt">4:3</span><span class="opt">3:4</span><span class="opt">adaptive</span><span class="opt">＋ 自定义</span>
+            </div>
+          </div>
+        </div>
+        <div class="field">
+          <label>渠道类型</label>
+          <div class="ctrl">
+            <div class="opt-list">
+              <span class="opt on">定制-MiniMax-H3</span><span class="opt">定制-腾讯云-H3</span>
+              <span class="opt">任务插件渠道</span><span class="opt">xAI</span><span class="opt">VolcEngine</span><span class="opt">＋ 自定义</span>
+            </div>
+            <span class="note">多选，用于后台检索与展示，不影响提交</span>
+          </div>
+        </div>
+        <div class="field">
+          <label>参考图上限</label>
+          <div class="ctrl"><input value="9" style="width:90px"> <span class="note">张，0 表示不支持参考图</span></div>
+        </div>
+        <div class="field">
+          <label>备注</label>
+          <div class="ctrl"><textarea rows="2" placeholder="给运营看的说明，例如计费口径、上游注意点">多模态参考，走 /v2 协议</textarea></div>
+        </div>
+      </div>
+      <div class="panel-foot">
+        <button class="quiet" id="cancelBtn">取消</button>
+        <button class="primary">保存</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const modal = document.getElementById('modal');
+    const open = () => { modal.hidden = false; };
+    const close = () => { modal.hidden = true; };
+    document.getElementById('addBtn').addEventListener('click', () => {
+      document.getElementById('panelTitle').textContent = '新增模型';
+      document.getElementById('modelName').value = '';
+      open();
+    });
+    document.querySelectorAll('.edit').forEach((btn) => btn.addEventListener('click', () => {
+      document.getElementById('panelTitle').textContent = '编辑模型';
+      document.getElementById('modelName').value = btn.closest('tr').querySelector('.mono').textContent.trim();
+      open();
+    }));
+    document.getElementById('closeBtn').addEventListener('click', close);
+    document.getElementById('cancelBtn').addEventListener('click', close);
+    document.querySelectorAll('.opt').forEach((el) => el.addEventListener('click', () => el.classList.toggle('on')));
+  </script>
+</body>
+</html>

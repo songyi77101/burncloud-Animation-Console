@@ -1,0 +1,9 @@
+{
+  "name": "BurnCloud 图片中转",
+  "display_name": "BurnCloud 图片中转",
+  "version": "1.9.12",
+  "description": "gpt-image-2 系列图片生成/参考图改图；模型、尺寸、质量、张数上限由后台模型清单维护。",
+  "author": "Codex",
+  "api_version": 2,
+  "type": "image"
+}

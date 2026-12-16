@@ -1,0 +1,32 @@
+{
+    "updated_at":  "2026-11-26T04:03:27Z",
+    "bundle":  {
+                   "version":  "1.9.12",
+                   "download_url":  "https://apihk.burncloud.com/plugin-market/burncloud_seedance/burncloud-plugins-1.9.12.zip",
+                   "sha256":  "21898a47efacb5894ddb04e78ebe9f68216fd371b16326def9994297cf2dfbf0",
+                   "plugins":  [
+                                   "burncloud_seedance",
+                                   "burncloud_image"
+                               ]
+               },
+    "plugins":  [
+                    {
+                        "plugin_id":  "burncloud_seedance",
+                        "name":  "BurnCloud Seedance 2.0 中转",
+                        "type":  "video",
+                        "version":  "1.9.12",
+                        "download_url":  "https://apihk.burncloud.com/plugin-market/burncloud_seedance/burncloud_seedance-1.9.12.zip",
+                        "sha256":  "a6ee988ab029e6729aeeb5205cf80952afded26f1b152a9035e744b19ec581c7",
+                        "changelog":  "用户端显示优化：模型的可用分辨率只有一个时不再显示下拉框，直接显示「固定XXX分辨率」；若分辨率与时长都只有一个，则合并成一句「固定XXX分辨率，X秒。」。"
+                    },
+                    {
+                        "plugin_id":  "burncloud_image",
+                        "name":  "BurnCloud 图片中转",
+                        "type":  "image",
+                        "version":  "1.9.12",
+                        "download_url":  "https://apihk.burncloud.com/plugin-market/burncloud_image/burncloud_image-1.9.12.zip",
+                        "sha256":  "34aba0c7951c1437157dfe3938c85dee24825fee14c712a2a60fcad1ff818ad9",
+                        "changelog":  "与视频插件同步版本号（本次图片插件无功能改动）。"
+                    }
+                ]
+}

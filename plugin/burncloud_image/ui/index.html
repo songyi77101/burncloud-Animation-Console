@@ -1,0 +1,712 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>BurnCloud 图片中转</title>
+  <link rel="stylesheet" href="plugin-sdk.css">
+  <script src="plugin-sdk.js"></script>
+  <style>
+    :root {
+      color-scheme: dark;
+      --plugin-local-accent: #3ba4ff;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      height: 100vh;
+      overflow: hidden;
+      padding: 12px;
+      font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      /* 透明背景：让插件内容直接落在宿主面板上，看起来就是它自己的控件 */
+      background: transparent;
+      color: var(--plugin-text, #d5d8df);
+    }
+
+    .shell {
+      width: 100%;
+      height: 100%;
+      display: flex;
+    }
+
+    .panel {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      /* 宿主给的高度很小（窗口矮时弹框会被压缩）时仍能滚到按钮 */
+      overflow-y: auto;
+    }
+
+    .model-control {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 28px;
+      align-items: center;
+      height: 32px;
+      min-width: 0;
+      overflow: hidden;
+      border: 1px solid var(--plugin-border, #2a3138);
+      border-radius: var(--plugin-radius-sm, 8px);
+      background: var(--plugin-input, #11161a);
+    }
+
+    .model-control:focus-within {
+      border-color: var(--plugin-ring, var(--plugin-local-accent));
+      box-shadow: 0 0 0 3px rgba(59, 164, 255, 0.18);
+    }
+
+    .model-control select {
+      height: 30px;
+      border: none;
+      border-radius: 0;
+      padding: 0 4px 0 8px;
+      background: transparent;
+      box-shadow: none;
+    }
+
+    .model-control select:focus {
+      border: none;
+      box-shadow: none;
+    }
+
+    label {
+      color: var(--plugin-text-soft, #adb3c2);
+      font-size: 12px;
+      line-height: 1.15;
+    }
+
+    input,
+    select {
+      width: 100%;
+      min-width: 0;
+      height: 32px;
+      border: 1px solid var(--plugin-border, #2a3138);
+      border-radius: var(--plugin-radius-sm, 8px);
+      padding: 0 8px;
+      background: var(--plugin-input, #11161a);
+      color: var(--plugin-text, #e8edf2);
+      font-size: 12px;
+      outline: none;
+    }
+
+    input:focus,
+    select:focus {
+      border-color: var(--plugin-ring, var(--plugin-local-accent));
+      box-shadow: 0 0 0 3px rgba(59, 164, 255, 0.18);
+    }
+
+    .feedback {
+      display: none;
+      max-height: 34px;
+      overflow: hidden;
+      padding: 0;
+      border: none;
+      background: transparent;
+      color: var(--plugin-text-muted, #81889a);
+      font-size: 12px;
+      line-height: 1.35;
+      overflow-wrap: anywhere;
+    }
+
+    .feedback.show {
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+    }
+
+    .feedback.error {
+      color: var(--plugin-danger, #f87171);
+    }
+
+    .actions {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 6px;
+      margin-top: auto;
+    }
+
+    .feedback-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .feedback-row .feedback {
+      flex: 1 1 auto;
+      min-width: 0;
+    }
+
+    button {
+      width: 100%;
+      min-height: 28px;
+      border: 1px solid var(--plugin-border, #45485a);
+      border-radius: var(--plugin-radius-sm, 4px);
+      padding: 0 10px;
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      color: var(--plugin-text, #d5d8df);
+      background: var(--plugin-surface-2, #2d303f);
+      transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+    }
+
+    button:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    button:hover:not(:disabled) {
+      background: var(--plugin-hover-bg, #3a3d4e);
+      border-color: var(--plugin-border-strong, #5a5d70);
+      color: var(--plugin-text-strong, #f3f4f6);
+    }
+
+    button:active:not(:disabled) {
+      background: var(--plugin-surface-3, #353846);
+    }
+
+    .refresh-btn {
+      width: 28px;
+      min-width: 28px;
+      min-height: 32px;
+      padding: 0;
+      border: none;
+      background: transparent;
+      color: var(--plugin-text-muted, #81889a);
+      font-size: 16px;
+      line-height: 1;
+    }
+
+    .refresh-btn:hover:not(:disabled),
+    .refresh-btn:active:not(:disabled) {
+      border: none;
+      background: transparent;
+      color: var(--plugin-text-strong, #f3f4f6);
+    }
+
+    .loading-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 9999;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      background: rgba(16, 19, 22, 0.72);
+      color: var(--plugin-text-strong, #f3f4f6);
+      font-size: 13px;
+      font-weight: 500;
+      letter-spacing: 0.5px;
+    }
+
+    .loading-overlay.show {
+      display: flex;
+    }
+
+    /* 宿主（分镜弹框 / 插件弹窗）已经给了外框与标题，这里只排内容，不再叠一层卡片 */
+    .fields {
+      display: grid;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .rv {
+      display: grid;
+      grid-template-columns: 52px minmax(0, 1fr);
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .rv2 {
+      display: grid;
+      grid-template-columns: 52px minmax(0, 1fr) 34px minmax(0, 1fr);
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .rv > label,
+    .rv2 > label {
+      text-align: right;
+    }
+
+    .empty {
+      flex: 1 1 auto;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+
+    .empty-title {
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--plugin-text-muted, #81889a);
+      letter-spacing: 0.5px;
+    }
+
+    .empty-sub {
+      font-size: 12px;
+      color: var(--plugin-text-muted, #81889a);
+      opacity: 0.85;
+    }
+
+    .lock-ico {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--plugin-text-muted, #81889a);
+      font-size: 18px;
+      line-height: 1;
+      margin-bottom: 2px;
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <div class="panel">
+      <div class="fields" id="genCard">
+        <div class="rv">
+          <label for="userKey">模型</label>
+          <div class="model-control">
+            <select id="userKey">
+              <option value="">正在读取模型…</option>
+            </select>
+            <button class="refresh-btn" id="getKeysBtn" type="button" title="刷新模型列表">↻</button>
+          </div>
+        </div>
+
+        <div class="rv">
+          <label for="size">尺寸</label>
+          <select id="size">
+            <option value="1024x1024">1024x1024</option>
+          </select>
+        </div>
+
+        <div class="rv2">
+          <label for="quality">质量</label>
+          <select id="quality">
+            <option value="auto">auto</option>
+          </select>
+          <label for="images">张数</label>
+          <select id="images">
+            <option value="1">1 张</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="empty" id="loginRequired">
+        <div class="lock-ico" aria-hidden="true">🔒</div>
+        <div class="empty-title">未登录</div>
+        <div class="empty-sub">登录字字动画后即可使用</div>
+      </div>
+
+      <div class="feedback-row">
+        <div class="feedback" id="feedback"></div>
+      </div>
+
+      <div class="actions">
+        <button id="saveBtn" type="button">保存设置</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="loading-overlay" id="loadingOverlay">加载中...</div>
+
+  <script>
+    const els = {
+      userKey: document.getElementById('userKey'),
+      size: document.getElementById('size'),
+      quality: document.getElementById('quality'),
+      images: document.getElementById('images'),
+      genCard: document.getElementById('genCard'),
+      loginRequired: document.getElementById('loginRequired'),
+      saveBtn: document.getElementById('saveBtn'),
+      getKeysBtn: document.getElementById('getKeysBtn'),
+      feedback: document.getElementById('feedback'),
+      loadingOverlay: document.getElementById('loadingOverlay'),
+    };
+
+    const defaultBaseUrl = 'https://apihk.burncloud.com';
+    const defaultModel = 'gpt-image-2';
+    const defaultManifestUrl = 'https://apihk.burncloud.com/plugin-market/burncloud_image/manifest.json';
+    const fallbackSizes = ['1024x1024', '1536x1024', '1024x1536', 'auto'];
+    const fallbackQualities = ['auto', 'low', 'medium', 'high'];
+
+    const state = {
+      params: {},
+      tokenMap: {},
+      modelList: [],
+      profile: null,
+      loggedIn: false,
+      feedbackTimer: null,
+    };
+
+    function sdk() {
+      return window.PluginSDK || null;
+    }
+
+    function setFeedback(text, isError) {
+      if (state.feedbackTimer) {
+        clearTimeout(state.feedbackTimer);
+        state.feedbackTimer = null;
+      }
+      els.feedback.textContent = text || '';
+      els.feedback.classList.toggle('show', Boolean(text));
+      els.feedback.classList.toggle('error', Boolean(isError));
+      if (text && !isError) {
+        state.feedbackTimer = setTimeout(() => {
+          els.feedback.textContent = '';
+          els.feedback.classList.remove('show', 'error');
+          state.feedbackTimer = null;
+        }, 3000);
+      }
+    }
+
+    function setLoading(show) {
+      els.loadingOverlay.classList.toggle('show', Boolean(show));
+    }
+
+    function fillOptions(select, values, preferred, labeler) {
+      const options = Array.isArray(values) && values.length ? values.slice() : [];
+      select.innerHTML = '';
+      options.forEach((value) => {
+        const option = document.createElement('option');
+        option.value = String(value);
+        option.textContent = labeler ? labeler(value) : String(value);
+        select.appendChild(option);
+      });
+      if (!options.length) return;
+      const want = String(preferred || '');
+      select.value = options.map(String).includes(want) ? want : String(options[0]);
+    }
+
+    function applyProfile(profile, result) {
+      const data = profile && typeof profile === 'object' ? profile : {};
+      const sizes = Array.isArray(data.sizes) && data.sizes.length ? data.sizes : fallbackSizes;
+      const qualities = Array.isArray(data.qualities) && data.qualities.length
+        ? data.qualities
+        : fallbackQualities;
+      const maxImages = Math.max(1, Math.min(parseInt(data.max_images, 10) || 1, 16));
+      state.profile = { ...data, sizes, qualities, max_images: maxImages };
+      fillOptions(els.size, sizes, els.size.value || state.params.size || data.default_size);
+      fillOptions(els.quality, qualities, els.quality.value || state.params.quality);
+      const counts = [];
+      for (let i = 1; i <= maxImages; i += 1) counts.push(i);
+      fillOptions(els.images, counts, els.images.value || state.params.images, (v) => v + ' 张');
+    }
+
+    // 后台清单条目直接映射成界面档位（字段与插件后端 _model_profile 一致），
+    // 打开面板和切模型都用它本地渲染，不再等一次联网结果。
+    function profileFromEntry(entry) {
+      const data = entry && typeof entry === 'object' ? entry : {};
+      const sizes = Array.isArray(data.sizes) && data.sizes.length
+        ? data.sizes.slice()
+        : fallbackSizes.slice();
+      const qualities = Array.isArray(data.qualities) && data.qualities.length
+        ? data.qualities.slice()
+        : fallbackQualities.slice();
+      const parsedMax = parseInt(data.max_images, 10);
+      const profile = {
+        sizes,
+        qualities,
+        max_images: Math.max(1, Math.min(Number.isFinite(parsedMax) ? parsedMax : 4, 16)),
+        default_size: String(data.default_size || ''),
+        default_quality: String(data.default_quality || ''),
+      };
+      const parsedLimit = parseInt(data.reference_limit, 10);
+      if (Number.isFinite(parsedLimit)) {
+        profile.reference_limit = Math.max(0, Math.min(parsedLimit, 20));
+      }
+      return profile;
+    }
+
+    function applyEntryProfile(entry) {
+      applyProfile(profileFromEntry(entry), {});
+    }
+
+    function currentModelEntry() {
+      // 以当前下拉里选中的模型为准（首屏自动选中的可能是清单里的第一个）
+      const name = String(selectedName() || state.params.user_token_name || state.params.model || '');
+      const list = Array.isArray(state.modelList) ? state.modelList : [];
+      return list.find((item) => String(item.model || '') === name) || null;
+    }
+
+    function addTokenOption(id, name, key) {
+      const option = document.createElement('option');
+      option.value = id;
+      option.textContent = name || id;
+      els.userKey.appendChild(option);
+      state.tokenMap[id] = { name: name || id, key: key || '' };
+    }
+
+    function renderTokens(items, preferredId) {
+      state.tokenMap = {};
+      els.userKey.innerHTML = '';
+      const models = Array.isArray(state.modelList) ? state.modelList : [];
+      let list = Array.isArray(items) ? items.slice() : [];
+      if (models.length) {
+        const order = new Map(models.map((entry, index) => [String(entry.model || ''), index]));
+        list = list
+          .filter((item) => order.has(String(item.name || '')))
+          .sort((a, b) => order.get(String(a.name || '')) - order.get(String(b.name || '')));
+      }
+      if (!list.length) {
+        const option = document.createElement('option');
+        option.value = '';
+        option.textContent = models.length ? '清单里没有可用模型' : '没有可用密钥';
+        els.userKey.appendChild(option);
+        return;
+      }
+      list.forEach((item) => {
+        // 下拉里显示的就是要提交的模型名（令牌名），不要再拼后台显示名
+        const name = item.name || item.masked_key || String(item.id);
+        addTokenOption(String(item.id), name, item.key || '');
+      });
+      const preferred = String(preferredId || '');
+      els.userKey.value = list.some((item) => String(item.id) === preferred)
+        ? preferred
+        : String(list[0].id);
+    }
+
+    function selectedKey() {
+      const id = String(els.userKey.value || '');
+      if (id && state.tokenMap[id] && state.tokenMap[id].key) {
+        return state.tokenMap[id].key;
+      }
+      if (id && String(state.params.user_token_id || '') === id) {
+        return state.params.api_key || '';
+      }
+      return '';
+    }
+
+    function selectedName() {
+      const id = String(els.userKey.value || '');
+      if (id && state.tokenMap[id]) return state.tokenMap[id].name || id;
+      return state.params.user_token_name || '';
+    }
+
+    // 配置里已经有模型名就直接显示，不必等宿主返回密钥列表
+    function hasSavedModel() {
+      return Boolean(String(state.params.user_token_name || state.params.model || '').trim());
+    }
+
+    // 登录态由插件配置决定：字字动画登录后会把账号与用户 Token 写进配置
+    function applyLoginState() {
+      state.loggedIn = Boolean(
+        String(state.params.username || '').trim() || String(state.params.user_token || '').trim()
+      );
+      els.genCard.style.display = state.loggedIn ? '' : 'none';
+      els.loginRequired.style.display = state.loggedIn ? 'none' : '';
+    }
+
+    function payload() {
+      return {
+        base_url: defaultBaseUrl,
+        user_token_id: String(els.userKey.value || ''),
+        user_token_name: selectedName(),
+        api_key: selectedKey(),
+        model: selectedName() || state.params.model || defaultModel,
+        size: els.size.value,
+        quality: els.quality.value,
+        images: parseInt(els.images.value, 10) || 1,
+        update_manifest_url: defaultManifestUrl,
+      };
+    }
+
+    function fillForm(params) {
+      state.params = params || {};
+      els.userKey.innerHTML = '';
+      const cachedModels = Array.isArray(state.params.models_cache) ? state.params.models_cache : [];
+      if (cachedModels.length) {
+        // 用上次读到的完整列表先渲染：打开界面就能看到所有模型，随后后台再刷新一次
+        cachedModels.forEach((entry) => {
+          const id = String((entry && entry.id) || '');
+          const name = String((entry && entry.name) || id);
+          if (id || name) addTokenOption(id, name, (entry && entry.key) || '');
+        });
+        const wantedId = String(state.params.user_token_id || '');
+        const wantedName = String(state.params.user_token_name || state.params.model || '');
+        const byName = cachedModels.find((entry) => String((entry && entry.name) || '') === wantedName);
+        const values = Array.from(els.userKey.options).map((option) => option.value);
+        const pick = values.includes(wantedId) ? wantedId : String((byName && byName.id) || '');
+        if (pick && values.includes(pick)) {
+          els.userKey.value = pick;
+        } else if (values.length) {
+          els.userKey.value = values[0];
+        }
+      } else if (state.params.user_token_id) {
+        addTokenOption(
+          String(state.params.user_token_id),
+          state.params.user_token_name || state.params.model || String(state.params.user_token_id),
+          state.params.api_key || ''
+        );
+        els.userKey.value = String(state.params.user_token_id);
+      } else if (state.params.user_token_name || state.params.model) {
+        // 只有模型名（密钥由插件后端在生成时解析）：先按配置显示，避免等宿主
+        const saved = document.createElement('option');
+        saved.value = '';
+        saved.textContent = state.params.user_token_name || state.params.model;
+        els.userKey.appendChild(saved);
+      } else {
+        const option = document.createElement('option');
+        option.value = '';
+        option.textContent = '请先获取密钥';
+        els.userKey.appendChild(option);
+      }
+      fillOptions(els.size, fallbackSizes, state.params.size);
+      fillOptions(els.quality, fallbackQualities, state.params.quality);
+      fillOptions(
+        els.images,
+        [1, 2, 3, 4],
+        state.params.images,
+        (v) => v + ' 张'
+      );
+    }
+
+    async function saveSettings(options = {}) {
+      const quiet = options.quiet === true;
+      const plugin = sdk();
+      if (!plugin || typeof plugin.sendAction !== 'function') {
+        setFeedback('PluginSDK 不可用', true);
+        return false;
+      }
+      const data = payload();
+      const result = await plugin.sendAction('save_settings', { params: data }, { timeoutMs: 15000 });
+      if (!result || result.ok === false) {
+        setFeedback((result && result.error) || '保存失败', true);
+        return false;
+      }
+      state.params = { ...state.params, ...data };
+      if (!quiet) setFeedback('设置已保存', false);
+      return true;
+    }
+
+    async function loadProfile(options = {}) {
+      const quiet = options.quiet === true;
+      const plugin = sdk();
+      if (!plugin || typeof plugin.sendAction !== 'function') return;
+      const data = payload();
+      if (!data.api_key) {
+        if (!quiet) setFeedback('请先获取密钥', true);
+        return;
+      }
+      try {
+        const result = await plugin.sendAction('model_options', {
+          base_url: data.base_url,
+          api_key: data.api_key,
+          model: data.model,
+        }, { timeoutMs: 30000 });
+        if (result && result.ok !== false && result.profile) {
+          applyProfile(result.profile, result);
+        }
+      } catch (error) {
+        if (!quiet) setFeedback('读取后台模型配置失败', true);
+      }
+    }
+
+    async function loadUserKeys(options = {}) {
+      const quiet = options.quiet === true;
+      // 只有用户主动点 ↻ 才强制刷新后台清单并显示遮罩；面板打开时的静默读取不阻塞界面
+      const refresh = options.refresh === true;
+      const plugin = sdk();
+      if (!plugin || typeof plugin.sendAction !== 'function') {
+        if (!quiet) setFeedback('PluginSDK 不可用', true);
+        return;
+      }
+      if (!state.loggedIn) return;
+      if (!quiet) setLoading(true);
+      els.getKeysBtn.disabled = true;
+      if (!quiet) setFeedback('');
+      try {
+        // 用配置里已登录的用户 Token 读模型（后端 main.py 从配置取，不再由界面传令牌）
+        const result = await plugin.sendAction(
+          'list_user_tokens',
+          refresh ? { refresh: true } : {},
+          { timeoutMs: 20000 }
+        );
+        if (!result || result.ok === false) {
+          const raw = String((result && result.error) || '');
+          const hasCache = Array.isArray(state.params.models_cache) && state.params.models_cache.length > 0;
+          if (!quiet && !hasCache) {
+            setFeedback(
+              raw.indexOf('后端未返回插件动作结果') >= 0 ? '加载超时，点右侧 ↻ 重试' : (raw || '读取模型失败'),
+              true
+            );
+          }
+          return;
+        }
+        const items = result.items || [];
+        state.modelList = Array.isArray(result.models) ? result.models : [];
+        renderTokens(items, state.params.user_token_id);
+        if (!items.length) {
+          if (!quiet) setFeedback('没有可用密钥', true);
+          return;
+        }
+        if (state.modelList.length && !els.userKey.value) {
+          setFeedback('后台模型清单里没有匹配的图片模型', true);
+        }
+        // 清单已随这次返回一起回来，直接用本地条目渲染档位，
+        // 不再额外打一次 model_options（这就是图片插件比视频插件慢的那一步）
+        if (state.modelList.length) {
+          applyEntryProfile(currentModelEntry());
+        } else {
+          void loadProfile({ quiet: true });
+        }
+        await saveSettings({ quiet: true });
+        if (!quiet) setFeedback('', false);
+      } catch (error) {
+        setFeedback(String(error && error.message ? error.message : error), true);
+      } finally {
+        setLoading(false);
+        els.getKeysBtn.disabled = false;
+      }
+    }
+
+    async function handleModelChanged() {
+      // 先用本地清单立即渲染，清单请求丢后台，切换不再等网络
+      applyEntryProfile(currentModelEntry());
+      const saved = await saveSettings({ quiet: true });
+      if (saved) setFeedback('切换成功', false);
+      void loadProfile({ quiet: true });
+    }
+
+    async function handleOptionChanged() {
+      const saved = await saveSettings({ quiet: true });
+      if (saved) setFeedback('设置已保存', false);
+    }
+
+    els.saveBtn.addEventListener('click', () => saveSettings());
+    els.getKeysBtn.addEventListener('click', () => loadUserKeys({ refresh: true }));
+    els.userKey.addEventListener('change', handleModelChanged);
+    els.size.addEventListener('change', handleOptionChanged);
+    els.quality.addEventListener('change', handleOptionChanged);
+    els.images.addEventListener('change', handleOptionChanged);
+
+    const plugin = sdk();
+    if (plugin && typeof plugin.onReady === 'function') {
+      plugin.onReady((params) => {
+        fillForm(params);
+        applyLoginState();
+        if (state.loggedIn) {
+          // 打开即整屏遮罩加载一次完整模型列表（缓存只在加载失败时兜底）
+          loadUserKeys({});
+        }
+      });
+    } else {
+      fillForm({});
+      applyLoginState();
+    }
+  </script>
+</body>
+</html>

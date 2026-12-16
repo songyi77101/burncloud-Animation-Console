@@ -1,0 +1,6 @@
+{
+  "installer_dir_prefix": "BurnCloud-Plugin-",
+  "plugin_only_suffix": "-plugin-only.zip",
+  "installer_zip": "BurnCloud-插件安装包.zip",
+  "readme_template": "安装说明.txt"
+}
